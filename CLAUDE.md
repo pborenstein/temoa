@@ -2,20 +2,20 @@
 
 > **Purpose**: Context and guidance for Claude AI across development sessions.
 
-**Last Updated**: 2026-10-22
+**Last Updated**: 2026-11-28
 **Project Status**: Search Quality Experimentation — Pure Search Engine
 **Current Version**: 2.2.0
-**Current Branch**: `main`
+**Current Branch**: `test-log-isolation`
 
 ---
 
 ## Project Overview
 
-**Temoa** is a local semantic search server for Obsidian vaults. FastAPI server → embedding engine (`temoa.engine`) → multi-stage search pipeline (semantic + BM25 + frontmatter) → results.
+**Temoa** is local semantic search for Obsidian vaults. Agents call `temoa search`; it asks the warm server (launchd, models loaded, ~0.3 s) and falls back to searching in-process (~4.5 s) when the server is down or running other code. Both paths run `search_core.run_search()` (DEC-105, DEC-106).
 
 **Problem Solved**: Saved links and notes accumulate but never resurface. Temoa makes the vault the first place to check before external search.
 
-**Users**: LLM agents only, mostly Claude Code sessions in the vault running the `temoa-search` skill through the CLI. The web UI is unused because Philip searches through Claude: Claude checks whether the results were actually useful, which the UI can't do. A UI may come back later; for now the job is making Temoa better for the agent. Temoa began as a phone-first search app for a person; that era is archived (see `docs/archive/`).
+**Users**: LLM agents only, mostly Claude Code sessions in the vault running the `temoa-search` skill through the CLI. There is no web UI: Philip searches through Claude, and Claude checks whether the results were actually useful, which the UI can't do. A UI may come back later; for now the job is making Temoa better for the agent. Temoa began as a phone-first search app for a person; that era is archived (see `docs/archive/`).
 
 **Vault**: `~/Obsidian/amoxtli`
 
@@ -36,7 +36,8 @@
 
 - **Vault format agnostic**: optimized for Obsidian markdown/frontmatter, must also work with plain text files
 - **Index location**: stored in `.temoa/` within vault (configurable); should NOT sync via Obsidian Sync
-- **Network**: Tailscale VPN, single-user, no auth/HTTPS needed
+- **Network**: server on this machine only, single user, no auth; the CLI is the only client
+- **Restart the server after any `.py` change** (`launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`), or every search falls back to the slow local path
 - **Configuration over convention**: all paths/locations in `config.json`
 
 ---
@@ -47,6 +48,7 @@
 temoa/
 ├── CLAUDE.md             # This file
 ├── docs/                 # Documentation
+│   ├── CLI.md            # Commands, options, JSON output, env vars
 │   ├── ARCHITECTURE.md   # System architecture & data flow
 │   ├── SEARCH-MECHANISMS.md  # Search algorithms & ranking
 │   ├── IMPLEMENTATION.md # Progress tracking (source of truth for phase status)
@@ -55,8 +57,11 @@ temoa/
 │   ├── TESTING.md        # Test baseline, known failures
 │   └── DEPLOYMENT.md     # Launchd service setup
 ├── src/temoa/            # Temoa source code
-│   ├── server.py         # FastAPI app, endpoints, lifespan
 │   ├── cli.py            # Click CLI — 9 commands
+│   ├── server_client.py  # CLI side of the warm server; fallback rules
+│   ├── fingerprint.py    # Code fingerprint shared by CLI and server
+│   ├── server.py         # FastAPI app, endpoints, lifespan
+│   ├── search_core.py    # run_search(): the one search path
 │   ├── pipeline.py       # Composable post-retrieval pipeline
 │   ├── server_filters.py # Filter functions (type, tag, property, path, file)
 │   ├── synthesis.py      # SynthesisClient wrapper, hybrid search
@@ -65,7 +70,7 @@ temoa/
 │   ├── reranker.py       # Cross-encoder re-ranking
 │   ├── query_expansion.py # TF-IDF query expansion
 │   ├── time_scoring.py   # Time-aware scoring
-│   ├── search_log.py     # SQLite search query log
+│   ├── search_log.py     # SQLite search log: caller, session, served_by
 │   ├── config.py         # Configuration management
 │   ├── client_cache.py   # Multi-vault LRU cache
 │   ├── rate_limiter.py   # Per-IP sliding-window rate limiter
@@ -93,7 +98,7 @@ temoa/
 
 ## Current State
 
-**v2.0.0 — pure search engine.** UI, gleanings, and graph removed. Gleaning lifecycle lives in pixquitl (`~/projects/nahuatl-PROJECTS/pixquitl`).
+**Pure search engine, CLI plus warm server.** UI, gleanings, and graph removed in v2.0; gleaning lifecycle lives in pixquitl (`~/projects/nahuatl-PROJECTS/pixquitl`).
 
 See `docs/IMPLEMENTATION.md` and `docs/CONTEXT.md` for current status.
 
@@ -149,15 +154,16 @@ launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa   # restart after code
 
 | Doc | Purpose |
 |-----|---------|
+| `docs/CLI.md` | Every command and option, JSON fields, env vars |
 | `docs/IMPLEMENTATION.md` | Phase progress, active tasks, what to work on next |
 | `docs/ARCHITECTURE.md` | System architecture, data flow, security, performance |
 | `docs/SEARCH-MECHANISMS.md` | All search algorithms, ranking, tag boosting, chunking |
 | `docs/TESTING.md` | Test baseline, known failures, debugging |
 | `docs/chronicles/` | Design discussions & decision history (v2 era; v1 in `docs/archive/chronicles-v1/`) |
 | `docs/DECISIONS.md` | Architectural decision records |
-| `docs/DEPLOYMENT.md` | Launchd service setup |
+| `docs/DEPLOYMENT.md` | Install, config, launchd, cron, troubleshooting |
 | `docs/RESEARCH-NOTES.md` | External research, tool comparisons, actionable ideas |
 
 ---
 
-**Owner**: pborenstein | **Created**: 2025-11-18 | **Last Updated**: 2026-10-22
+**Owner**: pborenstein | **Created**: 2025-11-18 | **Last Updated**: 2026-11-28

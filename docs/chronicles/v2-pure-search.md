@@ -375,3 +375,20 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none
 
 **Files**: see commit
+
+## Entry 111: Documentation Rewrite; UI Leftovers; Two Findings (2026-11-28)
+
+**What**: MODERNIZATION step 7. User-facing docs rewritten for agents using the CLI and warm server; web-UI leftovers removed from the code.
+
+**Why**: The docs still described the phone-era app: Tailscale, mobile, a `/archaeology` endpoint that no longer exists, a storage layout with files that are never written, "CORS restrictive", daily notes excluded by default.
+
+**How**:
+- New `docs/CLI.md` (commands, every option, JSON fields, stderr messages, env vars). Rewritten README, ARCHITECTURE (search flow, what is cached, fingerprint, log schema, HTTP API, real storage layout), DEPLOYMENT (791 to ~150 lines; config key tables, operations, troubleshooting), SEARCH-MECHANISMS (1,233 to ~250 lines), docs index, launchd README. Claims checked against code; numbers measured on amoxtli. Written to Philip's documentation principles (scannable-docs checker clean)
+- Code: CORS middleware removed; dead `default_query_filter`, `cors_origins`, `archaeology_per_hour` removed; CLI group help describes the server role
+- Finding: time boost runs after the reranker and re-sorts by boosted similarity or RRF, so the cross-encoder picks which results survive but not their order. Example: cross-encoder 0.44 ranked 8th behind notes at −11. Documented as "Final order"; fix is open
+- Finding: daily notes are not excluded by default (the key that did it is dead), but the temoa-search skill says they are. Open decision
+- Live: server start 6 s, 474 MB RSS, served search 0.3 s, first hybrid 1.2 s (BM25 lazy load), local 4.5 s
+
+**Decisions**: none
+
+**Files**: `29f8791`, see commit

@@ -81,6 +81,9 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Plan Phase 0: transcript harvester (`scripts/harvest_transcripts.py`, `scripts/show_candidates.py`) — Entry 105
 - [ ] Review harvested candidates into judgments
 - [x] Search-quality Phase 1: `caller`, `session`, `served_by` columns (migration), log id printed and in `--json`, `--session`, `temoa log --session` — Entry 110
+- [x] MODERNIZATION step 7: UI leftovers removed, user docs rewritten, `docs/CLI.md` — Entry 111
+- [ ] Rank by cross-encoder score: time boost re-sorts by first-stage score after reranking (SEARCH-MECHANISMS "Final order")
+- [ ] Decide: exclude daily notes by default? (skill says they are; they are not)
 - [ ] Search-quality Phase 2: `judgments` table + `temoa judge <id>`
 - [ ] Known-miss list: queries where temoa returned nothing but the answer was in the vault — collect as regression set (plan Phases 1–2)
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)

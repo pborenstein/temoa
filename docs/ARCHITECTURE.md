@@ -1,315 +1,194 @@
-# ARCHITECTURE.md - Temoa System Architecture
+# Architecture
 
-**Last Updated**: 2026-07-04
-**Version**: 2.0.0
-**Status**: Pure search engine — no UI, no gleanings, no graph
+Temoa has two front ends over one search path. The CLI is what agents call. The server is a warm cache for it: a long-running process that keeps the models loaded, so a search takes about 0.3 s instead of 4.5 s. Both build every search through the same function, `run_search()`, so their results match (DEC-105).
 
----
-
-## High-Level Architecture
+## Search flow
 
 ```
-CLI (temoa search / temoa server)
-            │
-            ▼
-    FastAPI Server (port 8080)
-            │
-            ▼
-    SynthesisClient (synthesis.py)
-      - wraps the embedding engine
-      - keeps model in memory (~500 MB)
-      - LRU cache for multi-vault
-            │
-            ▼
-    Embedding Engine (src/temoa/engine/)
-      - sentence-transformers embeddings
-      - BM25 keyword index
-      - NumPy vector store
-            │
-            ▼
-    Obsidian Vault (.md files)
-    + .temoa/ (embedding index, BM25 index)
-```
-
-**Key design**: the model stays loaded in a long-lived process, which keeps
-search latency at ~400ms (vs ~2-3s if a subprocess reloaded it per query).
-The engine was extracted from the standalone Synthesis project (2026-07) and
-is a regular temoa package.
-
----
-
-## Components
-
-| File | Role |
-|------|------|
-| `server.py` | FastAPI app, HTTP endpoints, lifespan (model loading) |
-| `cli.py` | Click CLI — 9 commands wrapping server and search logic |
-| `pipeline.py` | Composable post-retrieval pipeline with `SearchContext` |
-| `server_filters.py` | Filter functions: type, tag, property, path, file |
-| `synthesis.py` | `SynthesisClient` — wrapper around the embedding engine |
-| `engine/` | Embedding engine: pipeline, model registry, vault reader, chunking, store, temporal archaeology |
-| `bm25_index.py` | BM25 keyword index for hybrid search |
-| `reranker.py` | Cross-encoder re-ranking (ms-marco-MiniLM-L-6-v2) |
-| `query_expansion.py` | TF-IDF query expansion for short queries |
-| `time_scoring.py` | Exponential time-decay scoring with path traversal protection |
-| `config.py` | Config loading, path expansion, validation |
-| `client_cache.py` | LRU cache for `SynthesisClient` instances (multi-vault) |
-| `rate_limiter.py` | Per-IP sliding-window rate limiting |
-| `storage.py` | Storage directory derivation and vault validation |
-| `exceptions.py` | Custom exception hierarchy (`TemoaError` base) |
-
----
-
-## HTTP Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/health` | GET | Server status, vault connection check |
-| `/config` | GET | Current configuration |
-| `/vaults` | GET | List configured vaults with metadata |
-| `/models` | GET | Available embedding models |
-| `/stats` | GET | Index statistics (file count, embeddings) |
-| `/reindex` | POST | Rebuild or incrementally update index |
-| `/search` | GET | Main search endpoint |
-
-### Search Parameters
-
-| Parameter | Default | Description |
-|-----------|---------|-------------|
-| `q` | required | Search query |
-| `vault` | config default | Vault to search |
-| `limit` | 10 | Max results (1–100) |
-| `min_score` | 0.3 | Minimum similarity threshold |
-| `hybrid` | false | Enable BM25 + semantic (RRF fusion) |
-| `rerank` | true | Cross-encoder re-ranking |
-| `expand_query` | false | TF-IDF query expansion for short queries |
-| `time_boost` | true | Exponential time-decay recency boost |
-| `include_types` | — | JSON array of types to include |
-| `exclude_types` | — | JSON array of types to exclude |
-| `include_tags` | — | JSON array of tags to include |
-| `exclude_tags` | — | JSON array of tags to exclude |
-| `include_props` | — | JSON array of frontmatter properties to include |
-| `exclude_props` | — | JSON array of frontmatter properties to exclude |
-| `include_paths` | — | JSON array of path prefixes to include |
-| `exclude_paths` | — | JSON array of path prefixes to exclude |
-| `include_files` | — | JSON array of filenames to include |
-| `exclude_files` | — | JSON array of filenames to exclude |
-| `harness` | false | Return per-result component scores |
-| `pipeline_debug` | false | Return per-stage timing and result counts |
-
----
-
-## Search Pipeline
-
-After retrieval, results flow through a sequence of conditional stages:
-
-```
-Retrieval (semantic, hybrid, or BM25-only)
+temoa search "query"
     │
-    ├─ ScoreFilterStage   — remove results below min_score (semantic mode only)
-    ├─ StatusFilterStage  — remove results with status: inactive or hidden
-    ├─ QueryFilterStage   — apply type/tag/property/path/file filters
-    ├─ RerankStage        — cross-encoder reranking (if rerank=true)
-    ├─ TimeBoostStage     — apply time-decay score boost (if time_boost=true)
-    └─ LimitStage         — truncate to requested limit
+    │  one HTTP request, X-Temoa-Fingerprint header
+    ▼
+server /search ──── 409, refused, timeout, error ────┐
+    │ fingerprint matches                             │
+    ▼                                                 ▼
+run_search()  (server process,                 run_search()  (CLI process,
+models already loaded)                          loads models, ~4.5 s)
+    │                                                 │
+    └──────────── logs the search, returns ───────────┘
+                  results + log_id
 ```
 
-Each stage has an `applies()` gate and can be skipped. Stages receive a mutable
-`SearchContext` and modify it in place. With `pipeline_debug=true`, each stage
-records its timing and result count.
+`run_search()` (`search_core.py`) does the same work in either process:
 
-### Score Envelope
+1. Expands short queries, if asked.
+2. Narrows the file set with `--path` and `--file`.
+3. Retrieves `limit × 3` candidates: semantic, hybrid, or BM25.
+4. Runs the post-retrieval pipeline (below), except in BM25 mode.
 
-Each result carries a `scores` dict alongside the legacy flat fields:
+The side that ran the search writes one row to the search log and returns its id.
 
-```json
-{
-  "scores": {
-    "semantic": 0.85,
-    "bm25": 0.42,
-    "rrf": 0.63,
-    "cross_encoder": 4.52,
-    "time_boost": 1.15,
-    "final": 0.91
-  }
-}
+## Modules
+
+### Front ends
+
+| Module | Role |
+|:-------|:-----|
+| `cli.py` | Click commands; option parsing and output for `temoa search` |
+| `server_client.py` | CLI side of the server: builds the request, decides when to fall back |
+| `fingerprint.py` | Hash of the package source, computed once per process |
+| `server.py` | FastAPI app, lifespan (loads models and the cache), endpoints |
+
+### Search
+
+| Module | Role |
+|:-------|:-----|
+| `search_core.py` | `SearchOptions`, `run_search()`, `SearchOutcome` |
+| `pipeline.py` | Post-retrieval stages over a mutable `SearchContext` |
+| `server_filters.py` | Type, tag, property, path and file filters; the pre-retrieval file filter |
+| `synthesis.py` | `SynthesisClient`: semantic, BM25 and hybrid retrieval over one vault |
+| `bm25_index.py` | BM25 keyword index; reloads when its files change on disk |
+| `reranker.py` | Cross-encoder (`ms-marco-MiniLM-L-6-v2`) |
+| `query_expansion.py` | TF-IDF expansion for queries under three words |
+| `time_scoring.py` | Exponential recency boost |
+
+### Index and storage
+
+| Module | Role |
+|:-------|:-----|
+| `engine/` | Embedding engine: model registry, vault reader, chunking, vector store, temporal archaeology |
+| `storage.py` | Where a vault's index lives; refuses to overwrite another vault's index |
+| `search_log.py` | SQLite search log, schema migration, `search_log_path()` |
+
+### Support
+
+| Module | Role |
+|:-------|:-----|
+| `config.py` | Config discovery and accessors |
+| `client_cache.py` | LRU cache of `SynthesisClient`s in the server, one per vault and model |
+| `rate_limiter.py` | Per-IP sliding-window limits on `/search` and `/reindex` |
+| `exceptions.py` | `TemoaError` and subclasses |
+
+## Post-retrieval pipeline
+
+Each stage has an `applies()` gate; stages that don't apply are skipped.
+
+| Stage | Applies when | Does |
+|:------|:-------------|:-----|
+| `ScoreFilterStage` | Semantic mode | Drops results below `min_score` |
+| `StatusFilterStage` | Always | Drops notes with `status: inactive` or `hidden` |
+| `QueryFilterStage` | Any type, tag, property, path or file filter is set | Applies the filters |
+| `RerankStage` | `rerank` | Reorders with the cross-encoder |
+| `TimeBoostStage` | `time_boost` | Raises recent notes |
+| `LimitStage` | Always | Truncates to `limit` |
+
+Because retrieval returns `limit × 3` candidates, filters in `QueryFilterStage` can leave fewer than `limit` results. `--path` and `--file` avoid this by narrowing the file set before retrieval.
+
+## What the server keeps in memory
+
+| Held in memory | Loaded | Refreshed |
+|:---------------|:-------|:----------|
+| Embedding model | At startup, per cached vault | Never; restart to change models |
+| Cross-encoder | At startup | Never |
+| BM25 index | On the first hybrid or BM25 search | When `bm25_index.pkl` or `bm25_metadata.pkl` changes (checked by two `stat` calls per search) |
+| Embeddings and metadata | Not held | Read from disk on every search, about 30 ms for 9,000 notes |
+
+A reindex by any process, including cron's `temoa reindex`, reaches the running server on its next search. A changed BM25 pair is swapped in only when both files load and agree, so a search during a reindex uses the old index. Saves write each file under a temporary name and rename it into place.
+
+The server needs a restart only after a code change. Until then the fingerprint differs, and the CLI searches locally.
+
+## Code fingerprint
+
+`code_fingerprint()` hashes every `.py` file in the package, once per process. The server computes it at startup, so it describes the code the server loaded, not what is on disk later.
+
+| Server response | CLI does |
+|:----------------|:---------|
+| 200 with `served_by: server` | Prints the server's results |
+| 409 (fingerprint differs) | Searches locally; the server neither searched nor logged |
+| 200 without `served_by` | Searches locally; the server predates the check |
+| Any other status, refused, timeout | Searches locally |
+
+DEC-106 records the alternatives considered.
+
+## Search log
+
+One SQLite table, `searches`, in `<index dir>/search_log.db`. `TEMOA_SEARCH_LOG` overrides the path; the test suite sets it.
+
+| Column | Contents |
+|:-------|:---------|
+| `id` | Search id, printed by the CLI and returned as `log_id` |
+| `timestamp` | UTC, ISO 8601 |
+| `query`, `vault`, `mode`, `limit`, `rerank`, `expand_query` | The request; `vault` is the vault name |
+| `retrieval_ms`, `total_ms` | Timing |
+| `result_count`, `top_score`, `score_p50`, `results` | Outcome; `results` is JSON of path and score per result |
+| `pipeline_stages`, `error` | Stage debug data, error text |
+| `caller` | Who asked: `cli`, `http`, or `TEMOA_CALLER` |
+| `session` | Agent session id; matches the Claude Code transcript name |
+| `served_by` | `server` or `local` |
+
+`SearchLog.init()` adds columns missing from an older table, so existing logs keep their rows.
+
+## HTTP endpoints
+
+| Endpoint | Method | Returns |
+|:---------|:-------|:--------|
+| `/search` | GET | Search results; same fields as `temoa search --json` |
+| `/health` | GET | Status, vault, model, file count, `code_fingerprint` |
+| `/reindex` | POST | Rebuilds the index in the server process; full by default, `?force=false` for incremental |
+| `/stats` | GET | Index statistics |
+| `/vaults` | GET | Configured vaults |
+| `/models` | GET | Available embedding models |
+| `/config` | GET | Loaded configuration |
+
+`/search` takes the same options as the CLI as query parameters: `q`, `vault`, `limit` (1-1000), `min_score`, `hybrid`, `bm25_only`, `rerank`, `expand_query`, `time_boost`, `caller`, `session`, and the filter lists as JSON arrays (`include_types`, `exclude_types`, `include_tags`, `exclude_tags`, `include_paths`, `exclude_paths`, `include_files`, `exclude_files`, and `include_props`/`exclude_props` as `[{"prop": "author", "value": "..."}]`). `harness=true` adds a per-result score breakdown; `pipeline_debug=true` adds per-stage counts and timing.
+
+## Storage layout
+
+```
+<vault>/.temoa/
+├── bm25_index.pkl, bm25_metadata.pkl      BM25 index
+├── search_log.db                          search log
+├── embeddings.npy, metadata.json,         index for the default model
+│   index.json                             (all-MiniLM-L6-v2)
+└── <model-name>/                          index for any other model
+    └── embeddings.npy, metadata.json, index.json
 ```
 
----
+`index_path` in the config moves `.temoa/` elsewhere. Keep it out of Obsidian Sync: the files are large and rebuilt by `temoa index`.
 
-## Multi-Vault Support
+## Models
 
-Temoa supports multiple vaults via an LRU cache of `SynthesisClient` instances.
+| Model | Dimensions |
+|:------|:-----------|
+| `all-MiniLM-L6-v2` | 384 |
+| `all-MiniLM-L12-v2` | 384 |
+| `all-mpnet-base-v2` | 768 |
+| `multi-qa-mpnet-base-cos-v1` | 768 |
+| `paraphrase-albert-small-v2` | 768 |
 
-```
-ClientCache (LRU, max 3 vaults)
-  ├── vault: amoxtli  →  SynthesisClient (~500 MB, model + index in memory)
-  ├── vault: work     →  SynthesisClient (~500 MB)
-  └── (4th vault evicts LRU entry)
-```
+`default_model` in the config applies to every vault; a vault entry's `model` overrides it. amoxtli uses `all-mpnet-base-v2`. Changing a vault's model needs `temoa index`.
 
-Each vault has an independent index stored in `vault/.temoa/model-name/`. The cache
-makes repeated searches against the same vault fast (~400ms) while keeping total
-memory bounded (~1.5 GB for 3 vaults).
+## Chunking
 
-**Vault switching**: ~400ms when cached, ~15–20s on first load (model initialization).
-
----
-
-## Storage Layout
-
-```
-~/Obsidian/vault-name/
-  └── .temoa/
-      └── all-MiniLM-L6-v2/        ← one directory per model
-          ├── embeddings.pkl        ← NumPy vector store + metadata
-          ├── bm25_index.pkl        ← BM25 keyword index
-          └── frontmatter_cache.pkl ← cached frontmatter for all files
-```
-
-Index files are binary and should be excluded from Obsidian Sync. The `.temoa/`
-directory is created automatically on first `temoa index`.
-
----
-
-## Configuration
-
-Config is loaded from (in priority order):
-1. `~/.config/temoa/config.json` (recommended)
-2. `~/.temoa.json`
-3. `./config.json` (development)
-
-```json
-{
-  "vault_path": "~/Obsidian/amoxtli",
-  "vaults": [
-    {
-      "name": "amoxtli",
-      "path": "~/Obsidian/amoxtli",
-      "is_default": true,
-      "model": "all-MiniLM-L6-v2"
-    }
-  ],
-  "default_model": "all-MiniLM-L6-v2",
-  "server": {
-    "host": "0.0.0.0",
-    "port": 8080,
-    "client_cache_size": 3
-  },
-  "search": {
-    "default_limit": 10,
-    "max_limit": 100,
-    "timeout": 30,
-    "hybrid_enabled": true,
-    "time_decay": {
-      "enabled": true,
-      "half_life_days": 90,
-      "max_boost": 0.2
-    }
-  },
-  "rate_limits": {
-    "search_per_hour": 1000,
-    "reindex_per_hour": 5
-  }
-}
-```
-
----
-
-## Embedding Models
-
-| Model | Dimensions | Speed | Notes |
-|-------|-----------|-------|-------|
-| `all-MiniLM-L6-v2` | 384 | Fast | Default |
-| `all-MiniLM-L12-v2` | 384 | Medium | Better quality |
-| `all-mpnet-base-v2` | 768 | Medium | Higher quality |
-| `multi-qa-mpnet-base-cos-v1` | 768 | Medium | Q&A optimized |
-| `paraphrase-albert-small-v2` | 768 | Medium | Paraphrase detection |
-
-Model index stored separately per model name (`embeddings/model-name/`). Switching
-models requires a full reindex.
-
----
-
-## Adaptive Chunking
-
-Files ≥ 4,000 characters are split into overlapping chunks at index time:
-
-- **Chunk size**: 2,000 characters
-- **Overlap**: 400 characters (prevents boundary misses)
-- **Deduplication**: best-scoring chunk per file kept at search time
-
-Without chunking, files > ~2,500 characters (512 tokens) are only partially indexed.
-With chunking, a 9 MB file yields ~50 chunks, all fully searchable.
-
-Index size grows ~3–4x with chunking enabled (acceptable — disk is cheap).
-
----
+With `--enable-chunking`, files of 4,000 characters or more are split into 2,000-character chunks overlapping by 400. Without it, text past the model's 512-token window (about 2,500 characters) is not embedded. At search time only the best-scoring chunk of each file is kept.
 
 ## Security
 
-**Threat model**: single-user, Tailscale-isolated network. Focus is on preventing
-accidental misuse, not sophisticated attackers.
+The server has no authentication. It trusts every client that can reach its port.
 
-- **CORS**: restrictive by default (localhost + Tailscale IP)
-- **Rate limiting**: per-IP sliding window — 1,000 searches/hour, 5 reindexes/hour
-- **Path traversal**: all file paths resolved and validated against vault root
-- **Input validation**: FastAPI handles query parameter types and limits
-- **No auth**: Tailscale provides network-level access control
-
----
-
-## Error Handling
-
-**Fail-open** (include result, continue): search filtering, optional metadata,
-quality enhancements (query expansion, reranking, time boost)
-
-**Fail-closed** (reject, prevent corruption): data modification, reindexing,
-path traversal, model loading failure, config errors
-
-Exception hierarchy in `exceptions.py`:
-```
-TemoaError
-  ├── VaultReadError
-  ├── SearchError
-  ├── IndexError
-  ├── ConfigError
-  └── GleaningError  (legacy, retained for compat)
-```
-
----
+- The default `server.host` of `0.0.0.0` accepts connections from the local network, not just this machine. Since agents on this machine are the only clients, `127.0.0.1` is enough.
+- Rate limits: 1,000 searches and 5 reindexes per hour per client address (`rate_limits` in the config).
+- Time scoring resolves each result's path and skips any that falls outside the vault root.
 
 ## Performance
 
+Measured on amoxtli (8,987 notes, `all-mpnet-base-v2`), 2026-11-28:
+
 | Operation | Time |
-|-----------|------|
-| Search (semantic) | ~400ms |
-| Search (hybrid) | ~450ms |
-| Search (+ reranking) | ~600ms |
-| Short query with expansion + reranking | ~800–1000ms |
-| Startup (model load, cached) | ~15–20s |
-| Full index (3,059 files) | ~159s |
-| Incremental reindex (no changes) | ~5s |
-| Incremental reindex (5–10 new files) | ~6–8s |
+|:----------|:-----|
+| Search through the server | about 0.3 s |
+| First hybrid search after a server start (loads BM25) | about 1.2 s |
+| Search in the CLI process (`--local`) | about 4.5 s |
+| Server start until `/health` answers | about 6 s |
 
-Memory: ~600 MB single vault, ~1.5 GB for 3 cached vaults.
-
----
-
-## Key Architectural Decisions
-
-**DEC-009**: Direct imports over subprocess — keeps model in memory, 10× faster searches.
-
-**DEC-013**: FastAPI lifespan for resource management — clean startup/shutdown.
-
-**DEC-096**: v2.0 rebuild — strip to pure search API. Removed UI, gleanings, graph,
-harness, inspector. Rationale: focus on the core value (search), extract gleaning
-lifecycle to pixquitl, reduce maintenance surface.
-
----
-
-**Related docs**:
-- [SEARCH-MECHANISMS.md](SEARCH-MECHANISMS.md) — detailed search algorithm reference
-- [DEPLOYMENT.md](DEPLOYMENT.md) — launchd service setup, Tailscale configuration
-- [TESTING.md](TESTING.md) — test baseline and organization
-- [DECISIONS.md](DECISIONS.md) — full architectural decision record
+The server's resident memory with one vault loaded is about 470 MB.

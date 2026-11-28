@@ -7,10 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`temoa search` now goes through the warm server: about 0.3 s per search instead of 4.5 s, with the same results. Every search is logged with an id, the agent's session, and which side answered. The documentation is rewritten for agents using the CLI.
+
 ### Added
 
-- `temoa search --path TEXT` (repeatable): searches only files whose vault-relative path contains TEXT. Filters before retrieval, unlike `--type`, so a small set such as `L/Formulations/` returns results. Works with semantic, hybrid and `--bm25-only`
-- `docs/MODERNIZATION.md`: what it takes to move Temoa from web app to CLI
+- `temoa search` asks the launchd server first and searches in-process when the server is down or running different code, printing the reason on stderr. A code fingerprint sent with each request keeps a stale server from answering. `--local` and `TEMOA_NO_SERVER=1` skip the server; `--json` output has `served_by` ([9e6c162](https://github.com/pborenstein/temoa/commit/9e6c162))
+- Search log columns `caller`, `session` and `served_by`, added to existing logs on startup. The CLI prints `[search N]` and returns `log_id`; `--session` defaults to `TEMOA_SESSION`, then `CLAUDE_CODE_SESSION_ID`; `TEMOA_CALLER` names scripts. `temoa log` shows ids and filters by `--session` ([9fcddd0](https://github.com/pborenstein/temoa/commit/9fcddd0))
+- Filter options `--tag`, `--exclude-tag`, `--prop KEY=VALUE`, `--exclude-prop`, `--file`, `--exclude-file`, `--exclude-path` ([291342b](https://github.com/pborenstein/temoa/commit/291342b))
+- `temoa search --path TEXT` (repeatable): searches only files whose vault-relative path contains TEXT, filtering before retrieval ([4c18fd0](https://github.com/pborenstein/temoa/commit/4c18fd0))
+- `/search` accepts `bm25_only`, `caller` and `session`, and returns `served_by` and `log_id`; `/health` reports `code_fingerprint` ([a97d96b](https://github.com/pborenstein/temoa/commit/a97d96b)) ([9e6c162](https://github.com/pborenstein/temoa/commit/9e6c162)) ([9fcddd0](https://github.com/pborenstein/temoa/commit/9fcddd0))
+- `docs/CLI.md`, a full command reference; `docs/MODERNIZATION.md`
+
+### Changed
+
+- CLI and server build searches through one function, `search_core.run_search()`. The server now over-fetches `limit × 3` (was 2) and seeds query expansion from 5 results (was 20), matching the CLI; the CLI gains the server's semantic fallback when hybrid fails ([a97d96b](https://github.com/pborenstein/temoa/commit/a97d96b))
+- Both front ends log the vault name; the CLI logged the full path. The CLI now logs timings ([a97d96b](https://github.com/pborenstein/temoa/commit/a97d96b))
+- A running server reloads the BM25 index when its files change, so cron reindexes reach it without a restart. BM25 saves are atomic ([462c4a1](https://github.com/pborenstein/temoa/commit/462c4a1))
+- `/search` accepts `limit` up to 1000 (was 100) ([9e6c162](https://github.com/pborenstein/temoa/commit/9e6c162))
+- README, ARCHITECTURE, DEPLOYMENT, SEARCH-MECHANISMS and the launchd README rewritten for CLI plus warm server; Tailscale and phone material removed
+
+### Fixed
+
+- Tag filter crashed on notes whose `tags` is null ([291342b](https://github.com/pborenstein/temoa/commit/291342b))
+- Path filters matched the absolute path, so excluding a pattern that named a folder above the vault dropped every result ([291342b](https://github.com/pborenstein/temoa/commit/291342b))
+- `--prop` never matched list properties such as `author` ([291342b](https://github.com/pborenstein/temoa/commit/291342b))
+- Semantic `--json` output lacked `search_mode` ([caa72e7](https://github.com/pborenstein/temoa/commit/caa72e7))
+- Tests wrote about 10 rows per run to the vault's real search log ([6c07f22](https://github.com/pborenstein/temoa/commit/6c07f22))
+
+### Removed
+
+- CORS middleware, used only by the former web UI ([29f8791](https://github.com/pborenstein/temoa/commit/29f8791))
+- Dead config keys `search.default_query_filter`, `server.cors_origins`, `rate_limits.archaeology_per_hour`. Daily notes were never excluded by default in v2 ([29f8791](https://github.com/pborenstein/temoa/commit/29f8791))
 
 ## [2.2.0] - 2026-10-22
 

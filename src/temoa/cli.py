@@ -19,17 +19,21 @@ logging.getLogger("nahuatl_frontmatter").setLevel(logging.ERROR)
 @click.group()
 @click.version_option(version=__version__)
 def main():
-    """Local semantic search server for Obsidian vaults.
+    """Local semantic search for Obsidian vaults.
 
     \b
     Setup:
       temoa index               # build embedding index (first run)
-      temoa server              # start the search API
+      temoa server              # warm server; normally run by launchd
 
     \b
     Daily use:
-      temoa search "query"      # search from the terminal
+      temoa search "query"      # uses the server if running, else searches locally
       temoa reindex             # pick up new and changed files
+      temoa log                 # recent searches with their ids
+
+    \b
+    Reference: docs/CLI.md
     """
     pass
 

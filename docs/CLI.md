@@ -1,0 +1,165 @@
+# CLI Reference
+
+`temoa` is the interface agents use. `temoa search` answers through the warm server when it can and searches in its own process when it can't; the results are the same either way. The other commands build and inspect the index and the search log.
+
+## Commands
+
+| Command | What it does |
+|:--------|:-------------|
+| `temoa search QUERY` | Search the vault by meaning |
+| `temoa log` | Show logged searches, or aggregate stats with `--stats` |
+| `temoa reindex` | Index new and modified files, drop deleted ones |
+| `temoa index` | Rebuild the whole index (first run, model change) |
+| `temoa server` | Run the warm server (normally launchd runs it) |
+| `temoa stats` | Show index statistics |
+| `temoa archaeology TOPIC` | Show when a topic appears in the vault over time |
+| `temoa config` | Show the loaded configuration |
+| `temoa vaults` | List configured vaults and their models |
+
+Every command that reads a vault takes `--vault PATH`; without it, the default vault from the config is used.
+
+## temoa search
+
+```bash
+temoa search "query" [OPTIONS]
+```
+
+### Results and ranking
+
+| Option | Default | Effect |
+|:-------|:--------|:-------|
+| `-n`, `--limit N` | 10 | Return at most N results |
+| `-s`, `--min-score F` | 0.3 | Drop semantic results below similarity F. Ignored in hybrid and BM25 modes |
+| `--rerank` / `--no-rerank` | rerank | Reorder with the cross-encoder |
+| `--time-boost` / `--no-time-boost` | boost | Raise recent notes slightly (90-day half-life, at most +20%) |
+| `--expand` / `--no-expand` | no expand | Add TF-IDF terms to queries under three words |
+
+### Search mode
+
+| Option | Effect |
+|:-------|:-------|
+| (none) | Semantic search, unless the config sets `search.hybrid_enabled` |
+| `--hybrid` | Semantic and BM25 keyword results merged by reciprocal rank fusion. Better for names and exact terms |
+| `--bm25-only` | Keyword search only. Applies `--path` and `--file`, and skips every other filter, reranking and time boost |
+
+### Filters
+
+Filters that run before retrieval narrow the set of files searched, so a small folder still returns a full page of results. Filters that run after retrieval work on a pool of about three times `--limit`, so a rare type, tag or property can come back with fewer results than asked for, or none. Raise `--limit`, or narrow with `--path` instead.
+
+| Option | Runs | Keeps or drops |
+|:-------|:-----|:---------------|
+| `-p`, `--path TEXT` | Before | Keeps files whose vault-relative path contains TEXT |
+| `--file TEXT` | Before | Keeps files whose name contains TEXT |
+| `--exclude-path TEXT` | After | Drops results whose vault-relative path contains TEXT |
+| `--exclude-file TEXT` | After | Drops results whose file name contains TEXT |
+| `-t`, `--type T1,T2` | After | Keeps results whose frontmatter `type` is one of these |
+| `-x`, `--exclude-type T1,T2` | After | Drops results with any of these types |
+| `--tag TAG` | After | Keeps results with any of these frontmatter tags |
+| `--exclude-tag TAG` | After | Drops results with any of these tags |
+| `--prop KEY=VALUE` | After | Keeps results whose frontmatter KEY equals VALUE |
+| `--exclude-prop KEY=VALUE` | After | Drops results whose KEY equals VALUE |
+
+Path, file, tag and prop options repeat; `--type`, `--exclude-type`, `--tag` and `--exclude-tag` also accept comma-separated lists. Repeated include options keep a result that matches any of them. Tag matching ignores case and a leading `#`. Property matching ignores case, and a list property such as `author` matches if any item equals VALUE.
+
+Daily notes are included unless excluded with `--exclude-type daily` or `--exclude-path Daily/`.
+
+### Output and routing
+
+| Option | Effect |
+|:-------|:-------|
+| `--json` | Print the full response as JSON (see below) |
+| `--local` | Search in this process; do not contact the server |
+| `--session ID` | Session id to record in the search log |
+| `--vault PATH` | Search another configured vault |
+
+Text output starts with a header line that names the query, the mode and the search id, then lists each result's title, vault-relative path, score, description and tags:
+
+```
+Search results for: torah lishmah (semantic) [search 635]
+
+1. Torah lishmah — or cover?
+   L/Formulations/Torah lishmah — or cover.md
+   Similarity: 0.788
+   Philip named it first: torah lishmah. Learning for its own sake, not for any product.
+```
+
+### JSON output
+
+| Field | Contents |
+|:------|:---------|
+| `query` | The query as given |
+| `expanded_query` | The expanded query, present only when `--expand` changed it |
+| `results` | Ranked results (fields below) |
+| `total` | Number of results returned |
+| `search_mode` | `semantic`, `hybrid`, `bm25`, or `semantic (hybrid fallback)` |
+| `model` | Embedding model of the vault |
+| `vault` | `name` and `path` of the vault searched |
+| `min_score` | Threshold applied in semantic mode |
+| `filtered_count` | Results removed `by_score`, `by_status`, `by_query_filter`, and `total_removed` |
+| `served_by` | `server` or `local` |
+| `log_id` | Row id in the search log; Phase 2 judgments will refer to it |
+
+Each result carries:
+
+| Field | Contents |
+|:------|:---------|
+| `relative_path` | Path from the vault root; use it to read the note |
+| `title` | Frontmatter `title`, or the file name |
+| `description` | Frontmatter `description`, or a snippet around the match |
+| `tags` | Frontmatter tags |
+| `frontmatter` | The note's full frontmatter |
+| `similarity_score` | Cosine similarity of query and note (semantic, hybrid) |
+| `bm25_score` | Keyword score (hybrid, BM25) |
+| `rrf_score` | Fused rank score (hybrid) |
+| `cross_encoder_score` | Reranker score (when reranking) |
+| `time_boost` | Recency boost applied |
+| `obsidian_uri` | `obsidian://` link that opens the note |
+
+The description usually answers whether a note is relevant without reading the file.
+
+### Server or local
+
+`temoa search` sends one request to the server named in the config (`server.host`, `server.port`; a host of `0.0.0.0` is reached at `127.0.0.1`). It searches locally when the server can't be used and prints one line to stderr saying why:
+
+| Stderr message | Cause |
+|:---------------|:------|
+| `temoa: searching locally (server not running)` | Nothing listening on the port |
+| `temoa: searching locally (server is running different code; restart it)` | The server started before the last code change |
+| `temoa: searching locally (server timed out)` | No response within 60 s |
+| `temoa: searching locally (server returned N: ...)` | Any other error, such as an unknown vault (404) or rate limiting (429) |
+
+A served search takes about 0.3 s; a local one about 4.5 s, most of it loading models. The server and the CLI compare a fingerprint of the package source on every request, so a server running older code is never used.
+
+### Environment variables
+
+| Variable | Effect |
+|:---------|:-------|
+| `TEMOA_CONFIG_PATH` | Config file to load, ahead of the standard locations |
+| `TEMOA_NO_SERVER` | Any value except empty or `0` acts like `--local` |
+| `TEMOA_SESSION` | Session id for the search log, when `--session` is not given |
+| `CLAUDE_CODE_SESSION_ID` | Session id used when neither of the above is set. Claude Code sets it to the session's transcript id |
+| `TEMOA_CALLER` | Caller recorded in the search log (default `cli`), for scripts such as resonance |
+| `TEMOA_SEARCH_LOG` | Search log file to use instead of the vault's `.temoa/search_log.db` |
+
+## temoa log
+
+```bash
+temoa log [-n 20] [--detail] [--session ID] [--stats] [--json]
+```
+
+Each line shows the search id, local time, query, mode, result count, top score, retrieval time, and who asked and who answered (`cli/server`, `cli/local`, `http/server`). `--detail` adds each ranked path and score. `--session` limits the list to one session; `--session "$CLAUDE_CODE_SESSION_ID"` lists the current agent's searches.
+
+```
+  628  2026-11-28 00:47:02  torah lishmah  [semantic, 2 results  top=7.244  735ms]  cli/server
+```
+
+## temoa reindex and temoa index
+
+| Command | Files read | Time on amoxtli (9,000 notes) |
+|:--------|:-----------|:------------------------------|
+| `temoa reindex` | New, modified and deleted since the last run | Seconds |
+| `temoa index` | All | Minutes |
+
+`reindex` falls back to a full build when no index exists. `--log-format` prints one timestamped line, for cron logs. A running server picks up either command's output on its next search; it does not need a restart.
+
+Both take `--model`, `--enable-chunking`, `--chunk-size` (2000), `--chunk-overlap` (400) and `--chunk-threshold` (4000). `--force` overwrites an index that belongs to a different vault; it exists to recover from a misconfigured `index_path`.

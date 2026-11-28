@@ -1,70 +1,46 @@
 # Temoa Documentation
 
-> Navigation guide for all documentation in this directory.
+Every document in `docs/`, grouped by what a reader is trying to do. The project front page is [../README.md](../README.md).
 
-**Last Updated**: 2026-07-04
+## Using Temoa
 
----
+| Document | Covers |
+|:---------|:-------|
+| [CLI.md](CLI.md) | Commands, every `temoa search` option, JSON output, stderr messages, environment variables |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Install, config keys, launchd service, cron reindex, verification, troubleshooting |
 
-## User Guides
+## How it works
 
-| Document | Purpose |
-|----------|---------|
-| [DEPLOYMENT.md](DEPLOYMENT.md) | Deploy and run the server (launchd, Tailscale, config) |
-| [ZEITGEIST-INTEGRATION.md](ZEITGEIST-INTEGRATION.md) | Design notes: zeitgeist snapshots as high-density search signal |
+| Document | Covers |
+|:---------|:-------|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | CLI and warm server, `run_search()`, modules, what is cached, code fingerprint, search log schema, HTTP API, storage |
+| [SEARCH-MECHANISMS.md](SEARCH-MECHANISMS.md) | Retrieval, hybrid fusion, filters, reranking, time boost, chunking, reading scores |
+| [TESTING.md](TESTING.md) | Test baseline, test files, isolation from the real log and server |
 
----
+## Plans
 
-## Technical Reference
+| Document | Covers |
+|:---------|:-------|
+| [SEARCH-QUALITY-PLAN.md](SEARCH-QUALITY-PLAN.md) | Recording whether results helped: search identity, judgments, eval |
+| [MODERNIZATION.md](MODERNIZATION.md) | Moving from the phone-era web app to CLI plus warm server, in order |
+| [ZEITGEIST-INTEGRATION.md](ZEITGEIST-INTEGRATION.md) | Design notes: zeitgeist snapshots as search signal |
+| [RESEARCH-NOTES.md](RESEARCH-NOTES.md) | External tools and papers, with ideas worth trying |
 
-| Document | Purpose |
-|----------|---------|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | System architecture, components, pipeline, security, performance |
-| [SEARCH-MECHANISMS.md](SEARCH-MECHANISMS.md) | Search algorithms: semantic, BM25, hybrid, reranking, chunking, etc. |
-| [TESTING.md](TESTING.md) | Test baseline, organization, debugging |
+## Project tracking
 
----
+| Document | Covers |
+|:---------|:-------|
+| [CONTEXT.md](CONTEXT.md) | Current focus, open tasks, where the next session starts |
+| [IMPLEMENTATION.md](IMPLEMENTATION.md) | Task status by era |
+| [DECISIONS.md](DECISIONS.md) | Decision records, DEC-001 onward |
+| [chronicles/](chronicles/) | Session entries for the v2 era |
 
-## Planning & Progress
+## History
 
-| Document | Purpose |
-|----------|---------|
-| [CONTEXT.md](CONTEXT.md) | Current session state and active tasks |
-| [IMPLEMENTATION.md](IMPLEMENTATION.md) | Phase progress tracker |
-| [DECISIONS.md](DECISIONS.md) | Architectural decision registry (DEC-001+) |
-| [RESEARCH-NOTES.md](RESEARCH-NOTES.md) | External research, tool comparisons, actionable ideas |
-| [chronicles/](chronicles/) | Session-by-session notes for the current (v2 pure search) era |
+| Document | Covers |
+|:---------|:-------|
+| [TEMOA-ORIGINS.md](TEMOA-ORIGINS.md) | How Temoa grew from gleanings search to whole-vault search |
+| [KNOWLEDGE-ARCHAEOLOGY.md](KNOWLEDGE-ARCHAEOLOGY.md) | The resurfacing idea behind the project |
+| [archive/](archive/) | Finished plans, superseded docs, v1 chronicles |
 
----
-
-## Historical Records
-
-| Document | Contents |
-|-----------|----------|
-| [TEMOA-ORIGINS.md](TEMOA-ORIGINS.md) | How temoa evolved from gleanings to full vault search |
-| [KNOWLEDGE-ARCHAEOLOGY.md](KNOWLEDGE-ARCHAEOLOGY.md) | Vision: the resurfacing pattern at multiple scales |
-| [archive/chronicles-v1/](archive/chronicles-v1/) | v1-era chronicles (UI, gleanings, phases 0–3.5, hardening) |
-| [archive/](archive/) | Completed plans, superseded docs, research notes |
-
----
-
-## Quick Reference
-
-**Deploy Temoa** → [DEPLOYMENT.md](DEPLOYMENT.md)
-
-**Understand search algorithms** → [SEARCH-MECHANISMS.md](SEARCH-MECHANISMS.md)
-
-**Understand the architecture** → [ARCHITECTURE.md](ARCHITECTURE.md)
-
-**Current project status** → [CONTEXT.md](CONTEXT.md)
-
-**Phase progress** → [IMPLEMENTATION.md](IMPLEMENTATION.md)
-
-**Design decision lookup** → [DECISIONS.md](DECISIONS.md)
-
-**Start a new session** → `/handoff:session-pickup`
-
----
-
-**Maintained by**: pborenstein + Claude
-**Project**: Temoa v2.0.0 — Local Semantic Search Server
+The transcript harvester's how-to is [../scripts/README.md](../scripts/README.md); the launchd files are described in [../launchd/README.md](../launchd/README.md).

@@ -163,8 +163,8 @@ uv run python -m pytest --lf
 - **0 test failures** (no exceptions)
 - No regressions when adding features
 - Core paths covered: search, index, pipeline, filtering
-- Security tests passing: CORS, rate limiting, path validation
-- Performance within targets (< 2s mobile)
+- Security tests passing: rate limiting, path validation
+- CLI and server return the same results (`test_cli_server_parity`, `test_cli_via_server_matches_local`)
 
 ---
 
