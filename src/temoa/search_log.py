@@ -50,7 +50,27 @@ CREATE INDEX IF NOT EXISTS idx_vault     ON searches(vault, timestamp);
 # caller: who asked ("cli", "http", or TEMOA_CALLER); session: the agent's
 # session id, matching its transcript; served_by: "server" or "local".
 _ADDED_COLUMNS = {"caller": "TEXT", "session": "TEXT", "served_by": "TEXT"}
-_POST_MIGRATION = "CREATE INDEX IF NOT EXISTS idx_session ON searches(session);"
+_POST_MIGRATION = """
+CREATE INDEX IF NOT EXISTS idx_session ON searches(session);
+
+-- Search-quality Phase 2: what an agent (or Philip) found useful.
+-- verdict: used (returned and useful), irrelevant (returned, not useful),
+-- missed (relevant, not returned; found_by says how it was found).
+CREATE TABLE IF NOT EXISTS judgments (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  search_id  INTEGER NOT NULL REFERENCES searches(id),
+  path       TEXT NOT NULL,
+  verdict    TEXT NOT NULL CHECK (verdict IN ('used', 'irrelevant', 'missed')),
+  found_by   TEXT,
+  judge      TEXT NOT NULL,
+  session    TEXT,
+  timestamp  TEXT NOT NULL,
+  UNIQUE (search_id, path, judge)
+);
+CREATE INDEX IF NOT EXISTS idx_judgments_search ON judgments(search_id);
+"""
+
+VERDICTS = ("used", "irrelevant", "missed")
 
 
 LOG_PATH_ENV = "TEMOA_SEARCH_LOG"
@@ -196,13 +216,52 @@ class SearchLog:
         }
 
     async def recent(self, n: int = 20, session: Optional[str] = None) -> list[dict[str, Any]]:
-        """Return the n most recent searches as plain dicts, optionally for one session."""
+        """Return the n most recent searches as plain dicts, optionally for one
+        session. Each carries ``judged``: how many paths have judgments."""
+        select = ("SELECT s.*, (SELECT COUNT(*) FROM judgments j WHERE j.search_id = s.id) AS judged "
+                  "FROM searches s")
         async with self._conn() as conn:
             if session:
                 cur = await conn.execute(
-                    "SELECT * FROM searches WHERE session = ? ORDER BY id DESC LIMIT ?", (session, n)
+                    f"{select} WHERE s.session = ? ORDER BY s.id DESC LIMIT ?", (session, n)
                 )
             else:
-                cur = await conn.execute("SELECT * FROM searches ORDER BY id DESC LIMIT ?", (n,))
+                cur = await conn.execute(f"{select} ORDER BY s.id DESC LIMIT ?", (n,))
             rows = await cur.fetchall()
+        return [dict(r) for r in rows]
+
+    async def get_search(self, search_id: int) -> Optional[dict[str, Any]]:
+        async with self._conn() as conn:
+            row = await (await conn.execute(
+                "SELECT * FROM searches WHERE id = ?", (search_id,)
+            )).fetchone()
+        return dict(row) if row else None
+
+    async def judge(self, search_id: int, judgments: list[dict], *, judge: str,
+                    session: Optional[str] = None) -> int:
+        """Record judgments for one search; a path judged again by the same
+        judge replaces the earlier verdict. Each judgment is a dict with
+        ``path``, ``verdict`` and optional ``found_by``. Returns rows written."""
+        ts = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        async with self._conn() as conn:
+            for j in judgments:
+                if j["verdict"] not in VERDICTS:
+                    raise ValueError(f"unknown verdict {j['verdict']!r}")
+                await conn.execute(
+                    """
+                    INSERT INTO judgments (search_id, path, verdict, found_by, judge, session, timestamp)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (search_id, path, judge) DO UPDATE SET
+                      verdict = excluded.verdict, found_by = excluded.found_by,
+                      session = excluded.session, timestamp = excluded.timestamp
+                    """,
+                    (search_id, j["path"], j["verdict"], j.get("found_by"), judge, session, ts),
+                )
+        return len(judgments)
+
+    async def judgments_for(self, search_id: int) -> list[dict[str, Any]]:
+        async with self._conn() as conn:
+            rows = await (await conn.execute(
+                "SELECT * FROM judgments WHERE search_id = ? ORDER BY id", (search_id,)
+            )).fetchall()
         return [dict(r) for r in rows]

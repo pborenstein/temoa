@@ -126,7 +126,18 @@ One SQLite table, `searches`, in `<index dir>/search_log.db`. `TEMOA_SEARCH_LOG`
 | `session` | Agent session id; matches the Claude Code transcript name |
 | `served_by` | `server` or `local` |
 
-`SearchLog.init()` adds columns missing from an older table, so existing logs keep their rows.
+A second table, `judgments`, records what each search was worth (`temoa judge`):
+
+| Column | Contents |
+|:-------|:---------|
+| `search_id` | The search judged |
+| `path` | Vault-relative path |
+| `verdict` | `used`, `irrelevant` or `missed` |
+| `found_by` | `temoa` for used paths; `grep`, `web`, `memory` or `other` for missed ones |
+| `judge` | `agent` or `philip`; one verdict per search, path and judge |
+| `session`, `timestamp` | Who judged, and when |
+
+`SearchLog.init()` creates `judgments` and adds columns missing from an older `searches` table, so existing logs keep their rows.
 
 ## HTTP endpoints
 

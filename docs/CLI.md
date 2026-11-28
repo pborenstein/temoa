@@ -7,6 +7,7 @@
 | Command | What it does |
 |:--------|:-------------|
 | `temoa search QUERY` | Search the vault by meaning |
+| `temoa judge ID` | Record which results of a search helped |
 | `temoa log` | Show logged searches, or aggregate stats with `--stats` |
 | `temoa reindex` | Index new and modified files, drop deleted ones |
 | `temoa index` | Rebuild the whole index (first run, model change) |
@@ -96,7 +97,7 @@ Search results for: torah lishmah (semantic) [search 635]
 | `min_score` | Threshold applied in semantic mode |
 | `filtered_count` | Results removed `by_score`, `by_status`, `by_query_filter`, and `total_removed` |
 | `served_by` | `server` or `local` |
-| `log_id` | Row id in the search log; Phase 2 judgments will refer to it |
+| `log_id` | Row id in the search log; `temoa judge` takes it |
 
 Each result carries:
 
@@ -140,13 +141,37 @@ A served search takes about 0.5 s; a local one about 4.5 s, most of it loading m
 | `TEMOA_CALLER` | Caller recorded in the search log (default `cli`), for scripts such as resonance |
 | `TEMOA_SEARCH_LOG` | Search log file to use instead of the vault's `.temoa/search_log.db` |
 
+## temoa judge
+
+```bash
+temoa judge ID [--used PATH]... [--irrelevant PATH]... [--missed PATH]... [--found-by grep|web|memory|other]
+```
+
+Records what a search was worth, for measuring ranking changes (see [SEARCH-QUALITY-PLAN.md](SEARCH-QUALITY-PLAN.md)). ID is the number in the `[search N]` header, or `log_id` in `--json`. Repeat an option for each path.
+
+| Option | Meaning | Rule |
+|:-------|:--------|:-----|
+| `--used PATH` | Returned and useful | Must be among the search's results |
+| `--irrelevant PATH` | Returned and not useful | Must be among the search's results |
+| `--missed PATH` | Relevant and not returned | Must not be among the results |
+| `--found-by` | How the missed paths were found | `grep` (default), `web`, `memory`, `other` |
+| `--judge NAME` | Who is judging | `agent` (default); `philip` for human judgments |
+| `--session ID` | Session to record | Same default as `temoa search` |
+
+Paths are vault-relative; an absolute path inside the vault, or one starting with `./`, is converted. Every path must be a file in the vault. If any path breaks a rule, nothing is recorded and every problem is listed. Judging a path again with the same judge replaces the earlier verdict; different judges keep separate verdicts.
+
+```
+$ temoa judge 642 --used "L/about learning.md" --missed "Daily/2026/06-June/2026-06-13-Sa.md"
+search 642 (learning for its own sake): recorded 1 used, 1 missed
+```
+
 ## temoa log
 
 ```bash
 temoa log [-n 20] [--detail] [--session ID] [--stats] [--json]
 ```
 
-Each line shows the search id, local time, query, mode, result count, top score, retrieval time, and who asked and who answered (`cli/server`, `cli/local`, `http/server`). `--detail` adds each ranked path and score. `--session` limits the list to one session; `--session "$CLAUDE_CODE_SESSION_ID"` lists the current agent's searches.
+Each line shows the search id, local time, query, mode, result count, top score, retrieval time, who asked and who answered (`cli/server`, `cli/local`, `http/server`), and how many paths are judged. `--detail` adds each ranked path and score. `--session` limits the list to one session; `--session "$CLAUDE_CODE_SESSION_ID"` lists the current agent's searches.
 
 ```
   628  2026-11-28 00:47:02  torah lishmah  [semantic, 2 results  top=7.244  735ms]  cli/server

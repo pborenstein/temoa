@@ -525,3 +525,103 @@ def test_log_command_shows_id_and_filters_by_session(vault, isolated_search_log,
     assert "cli/local" in result.stdout
     data = json.loads(CliRunner().invoke(main, ["log", "--session", "log-b", "--json"]).stdout)
     assert [r["id"] for r in data] == [b]
+
+
+# --------------------------------------------------------------------------- #
+# temoa judge (search-quality Phase 2)
+# --------------------------------------------------------------------------- #
+
+def judge(*args):
+    return CliRunner().invoke(main, ["judge", *map(str, args)])
+
+
+@pytest.fixture
+def gleaning_search(vault, no_session_env):
+    """A search limited to L/Gleanings/, so notes elsewhere are known misses."""
+    # hybrid skips the score filter, so both gleanings come back
+    data = search("sourdough starter bread", "--no-rerank", "--hybrid",
+                  "--path", "L/Gleanings/", "--session", "judge-sess")
+    assert set(paths(data)) == {"L/Gleanings/sourdough-starter.md", "L/Gleanings/tailscale-mesh.md"}
+    return data["log_id"]
+
+
+def judgments(log_path, search_id):
+    return asyncio.run(SearchLog(log_path).judgments_for(search_id))
+
+
+def test_judge_records_all_verdicts(gleaning_search, isolated_search_log):
+    result = judge(gleaning_search,
+                   "--used", "L/Gleanings/sourdough-starter.md",
+                   "--irrelevant", "L/Gleanings/tailscale-mesh.md",
+                   "--missed", "Daily/2026-11-01.md", "--session", "judge-sess")
+    assert result.exit_code == 0, result.output
+    assert "recorded 1 used, 1 irrelevant, 1 missed" in result.stdout
+    rows = {r["path"]: r for r in judgments(isolated_search_log, gleaning_search)}
+    assert {p: (r["verdict"], r["found_by"]) for p, r in rows.items()} == {
+        "L/Gleanings/sourdough-starter.md": ("used", "temoa"),
+        "L/Gleanings/tailscale-mesh.md": ("irrelevant", None),
+        "Daily/2026-11-01.md": ("missed", "grep"),
+    }
+    assert all(r["judge"] == "agent" and r["session"] == "judge-sess" for r in rows.values())
+
+
+def test_judge_used_must_be_returned(gleaning_search, isolated_search_log):
+    result = judge(gleaning_search, "--used", "Projects/garden.md")
+    assert result.exit_code == 2
+    assert "not among this search's results; use --missed" in result.output
+    assert judgments(isolated_search_log, gleaning_search) == []
+
+
+def test_judge_missed_must_not_be_returned(gleaning_search, isolated_search_log):
+    result = judge(gleaning_search, "--missed", "L/Gleanings/sourdough-starter.md")
+    assert result.exit_code == 2
+    assert "was returned by this search" in result.output
+
+
+def test_judge_rejects_unknown_path_and_records_nothing(gleaning_search, isolated_search_log):
+    result = judge(gleaning_search, "--used", "L/Gleanings/sourdough-starter.md",
+                   "--missed", "No/such note.md")
+    assert result.exit_code == 2
+    assert "No/such note.md: not a file in the vault" in result.output
+    assert judgments(isolated_search_log, gleaning_search) == []  # all or nothing
+
+
+def test_judge_unknown_search_id(vault):
+    result = judge(999999, "--used", "Projects/garden.md")
+    assert result.exit_code == 1
+    assert "no search with id 999999" in result.output
+
+
+def test_judge_needs_a_verdict(gleaning_search):
+    assert judge(gleaning_search).exit_code == 2
+
+
+def test_judge_again_replaces_verdict(gleaning_search, isolated_search_log):
+    judge(gleaning_search, "--used", "L/Gleanings/tailscale-mesh.md")
+    judge(gleaning_search, "--irrelevant", "L/Gleanings/tailscale-mesh.md")
+    rows = judgments(isolated_search_log, gleaning_search)
+    assert [(r["path"], r["verdict"]) for r in rows] == [("L/Gleanings/tailscale-mesh.md", "irrelevant")]
+
+
+def test_judge_philip_is_a_separate_judge(gleaning_search, isolated_search_log):
+    judge(gleaning_search, "--used", "L/Gleanings/sourdough-starter.md")
+    judge(gleaning_search, "--irrelevant", "L/Gleanings/sourdough-starter.md", "--judge", "philip")
+    verdicts = {r["judge"]: r["verdict"] for r in judgments(isolated_search_log, gleaning_search)}
+    assert verdicts == {"agent": "used", "philip": "irrelevant"}
+
+
+def test_judge_accepts_absolute_and_dot_paths(gleaning_search, vault, isolated_search_log):
+    result = judge(gleaning_search, "--used", str(vault / "L/Gleanings/sourdough-starter.md"),
+                   "--missed", "./Projects/garden.md", "--found-by", "memory")
+    assert result.exit_code == 0, result.output
+    rows = {r["path"]: r["found_by"] for r in judgments(isolated_search_log, gleaning_search)}
+    assert rows == {"L/Gleanings/sourdough-starter.md": "temoa", "Projects/garden.md": "memory"}
+
+
+def test_judge_json_and_log_count(gleaning_search):
+    result = judge(gleaning_search, "--used", "L/Gleanings/sourdough-starter.md", "--json")
+    data = json.loads(result.stdout)
+    assert data["search_id"] == gleaning_search
+    assert data["recorded"] == [{"path": "L/Gleanings/sourdough-starter.md", "verdict": "used", "found_by": "temoa"}]
+    log_out = CliRunner().invoke(main, ["log", "--session", "judge-sess", "-n", "1"]).stdout
+    assert "1 judged" in log_out

@@ -573,6 +573,110 @@ def vaults():
         sys.exit(1)
 
 
+@main.command("judge")
+@click.argument("search_id", type=int)
+@click.option("--used", multiple=True, metavar="PATH", help="Returned by the search and useful; repeat for each path")
+@click.option("--irrelevant", multiple=True, metavar="PATH", help="Returned by the search and not useful; repeat for each path")
+@click.option("--missed", multiple=True, metavar="PATH", help="Relevant but not returned; repeat for each path")
+@click.option("--found-by", default="grep", type=click.Choice(["grep", "web", "memory", "other"]),
+              help="How the --missed paths were found (default: grep)")
+@click.option("--judge", "judge_name", default="agent", help="Who is judging (default: agent; use philip for human judgments)")
+@click.option("--session", default=None, help="Session id (default: TEMOA_SESSION, then CLAUDE_CODE_SESSION_ID)")
+@click.option("--vault", default=None, type=click.Path(exists=True), help="Vault path (default: from config)")
+@click.option("--json", "output_json", is_flag=True, help="Output as JSON")
+def judge(search_id, used, irrelevant, missed, found_by, judge_name, session, vault, output_json):
+    """Record which results of a search helped.
+
+    SEARCH_ID is the number temoa search prints as [search N] (log_id in
+    --json). Paths are vault-relative, as in search results.
+
+    \b
+    Examples:
+      temoa judge 642 --used "L/about learning.md"
+      temoa judge 642 --used a.md --irrelevant b.md --missed c.md
+      temoa judge 642 --missed "Daily/2026/06-June/2026-06-13-Sa.md" --found-by grep
+    """
+    import asyncio
+    import os
+    from .config import Config
+    from .search_log import SearchLog, search_log_path
+    from .storage import derive_storage_dir
+
+    if not (used or irrelevant or missed):
+        raise click.UsageError("give at least one of --used, --irrelevant, --missed")
+
+    config = Config()
+    if vault:
+        vault_path = Path(vault)
+        storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
+    else:
+        vault_path = config.vault_path
+        storage_dir = config.storage_dir
+    session = session or os.environ.get("TEMOA_SESSION") or os.environ.get("CLAUDE_CODE_SESSION_ID") or None
+
+    log_path = search_log_path(storage_dir)
+    if not log_path.exists():
+        raise click.ClickException(f"no search log at {log_path}")
+    search_log = SearchLog(log_path)
+
+    async def _load():
+        await search_log.init()
+        return await search_log.get_search(search_id)
+
+    row = asyncio.run(_load())
+    if row is None:
+        raise click.ClickException(f"no search with id {search_id}; temoa log lists recent ids")
+
+    returned = {r.get("path") for r in json.loads(row.get("results") or "[]")}
+    vault_root = vault_path.expanduser().resolve()
+
+    def normalize(p: str) -> str:
+        p = p.strip()
+        if p.startswith("./"):
+            p = p[2:]
+        candidate = Path(p).expanduser()
+        if candidate.is_absolute():
+            try:
+                p = str(candidate.resolve().relative_to(vault_root))
+            except ValueError:
+                pass
+        return p
+
+    judgments, problems = [], []
+    for verdict, paths in (("used", used), ("irrelevant", irrelevant), ("missed", missed)):
+        for raw in paths:
+            p = normalize(raw)
+            if not (vault_root / p).is_file():
+                problems.append(f"{p}: not a file in the vault")
+            elif verdict in ("used", "irrelevant") and p not in returned:
+                problems.append(f"{p}: not among this search's results; use --missed if it is relevant")
+            elif verdict == "missed" and p in returned:
+                problems.append(f"{p}: was returned by this search; use --used or --irrelevant")
+            else:
+                judgments.append({
+                    "path": p,
+                    "verdict": verdict,
+                    "found_by": "temoa" if verdict == "used" else (found_by if verdict == "missed" else None),
+                })
+    seen = {}
+    for j in judgments:
+        if j["path"] in seen and seen[j["path"]] != j["verdict"]:
+            problems.append(f"{j['path']}: given two verdicts")
+        seen[j["path"]] = j["verdict"]
+    if problems:
+        raise click.UsageError("nothing recorded:\n  " + "\n  ".join(problems))
+
+    asyncio.run(search_log.judge(search_id, judgments, judge=judge_name, session=session))
+
+    if output_json:
+        click.echo(json.dumps({"search_id": search_id, "query": row["query"], "judge": judge_name,
+                               "recorded": judgments}, indent=2))
+    else:
+        counts = {v: sum(1 for j in judgments if j["verdict"] == v) for v in ("used", "irrelevant", "missed")}
+        summary = ", ".join(f"{n} {v}" for v, n in counts.items() if n)
+        click.echo(f"search {search_id} ({row['query']}): recorded {summary}")
+
+
 @main.command("log")
 @click.option("--vault", default=None, type=click.Path(exists=True), help="Vault path (default: from config)")
 @click.option("--recent", "-n", default=20, type=int, help="Show N most recent searches (default: 20)")
@@ -662,6 +766,8 @@ def log(vault, recent, show_stats, detail, session, output_json):
                 rt_str = f"  {rt}ms" if rt is not None else ""
                 who = "/".join(x for x in (row.get("caller"), row.get("served_by")) if x)
                 who_str = f"  {who}" if who else ""
+                if row.get("judged"):
+                    who_str += f"  {row['judged']} judged"
                 click.echo(f"{row.get('id', '?'):>5}  {ts}  {click.style(q, fg='cyan')}  "
                            f"[{mode}, {n} results{score_str}{rt_str}]{click.style(who_str, dim=True)}")
                 if detail and row.get("results"):

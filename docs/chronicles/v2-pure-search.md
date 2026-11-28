@@ -421,3 +421,20 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none
 
 **Files**: `6128178`, `a80a5a7`
+
+## Entry 114: Search-Quality Phase 2, Judgments (2026-11-28)
+
+**What**: `temoa judge <id> --used/--irrelevant/--missed PATH` records what a search was worth, in a `judgments` table in the search log. The temoa-search skill tells agents to make one judge call per search they acted on.
+
+**Why**: Ranking order and candidate pool changed today without measurement. Judgments are the test set Phase 3's eval replays.
+
+**How**:
+- `judgments(search_id, path, verdict, found_by, judge, session, timestamp)`, unique per search, path and judge; re-judging replaces. Created by `SearchLog.init()`
+- Validation catches agent mistakes: used/irrelevant must be returned paths, missed must not be, every path must be a vault file; any problem records nothing and lists all problems
+- `found_by`: `temoa` for used, `--found-by` (default grep) for missed. `--judge philip` keeps human verdicts separate
+- Local write, no server round trip; needs no models
+- `temoa log` shows "N judged"; skill step in tlatecpana
+
+**Decisions**: none
+
+**Files**: see commit; tlatecpana skill commit

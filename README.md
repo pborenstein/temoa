@@ -63,6 +63,7 @@ The first `temoa index` downloads the model and takes a few minutes on a vault o
 | By tag or property | `temoa search "bread" --tag recipes`, `--prop author="[[Ed Conway]]"` |
 | Keywords only | `temoa search "compost" --bm25-only` |
 | Machine-readable output | `temoa search "topic" --json` |
+| Record what helped | `temoa judge 642 --used "L/about learning.md"` |
 | This session's searches | `temoa log --session "$CLAUDE_CODE_SESSION_ID"` |
 
 Every option, the JSON fields, the stderr messages and the environment variables are in [docs/CLI.md](docs/CLI.md).

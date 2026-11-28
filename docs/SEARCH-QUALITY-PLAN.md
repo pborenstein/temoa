@@ -89,6 +89,8 @@ Done 2026-11-28 (Entry 110). Searches now go through the warm server (DEC-105), 
 
 ### Phase 2: record outcomes
 
+Done 2026-11-28 (Entry 114), as planned: `judgments` table, `temoa judge`, one step in the temoa-search skill. Additions: `--used` and `--irrelevant` must name returned paths and `--missed` must not; every path must exist; a bad call records nothing; `found_by` other than grep comes from `--found-by`; `temoa log` shows judged counts.
+
 A `judgments` table keyed on the search id: `path`, `verdict` (`used`, `irrelevant`, `missed`), `found_by` (`temoa`, `grep`, `web`, `memory`), `judge` (`agent`, `philip`), timestamp.
 
 `temoa judge <id> --used PATH... --missed PATH... --irrelevant PATH...` writes rows.

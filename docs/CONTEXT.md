@@ -20,7 +20,7 @@ judgments are what will measure them.
 - [x] Search-quality Phase 1: caller, session, served_by, log id
 - [x] Ranking: final order = cross-encoder + time boost (`8256bd2`)
 - [x] Candidate pool: at least 100 (`search.candidate_pool`, `6128178`)
-- [ ] Phase 2: `judgments` table + `temoa judge <id>`; one step in temoa-search skill
+- [x] Phase 2: `judgments` table, `temoa judge <id>`, skill step
 - [ ] Phase 3: `temoa eval`, compare candidate pool 30 vs 100 and the ranking change
 - [ ] Step 8: `--type` (and `--tag`/`--prop`) as pre-filters; lower priority now
 - [ ] Review candidates (`scripts/show_candidates.py`) (Philip)
@@ -41,6 +41,6 @@ None
 
 ## Next Session
 
-Search-quality Phase 2: `judgments` table keyed on the search id,
-`temoa judge <id> --used/--missed/--irrelevant`, plus one step in the
-temoa-search skill.
+Let judgments accumulate (target ~30 judged searches; `temoa log` shows
+counts). Meanwhile, Phase 3 can be built: `temoa eval` replaying judged
+queries, reporting recall@10, MRR and flood rate per configuration.
