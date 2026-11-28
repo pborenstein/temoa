@@ -127,7 +127,7 @@ The description usually answers whether a note is relevant without reading the f
 | `temoa: searching locally (server timed out)` | No response within 60 s |
 | `temoa: searching locally (server returned N: ...)` | Any other error, such as an unknown vault (404) or rate limiting (429) |
 
-A served search takes about 0.3 s; a local one about 4.5 s, most of it loading models. The server and the CLI compare a fingerprint of the package source on every request, so a server running older code is never used.
+A served search takes about 0.5 s; a local one about 4.5 s, most of it loading models. The server and the CLI compare a fingerprint of the package source on every request, so a server running older code is never used.
 
 ### Environment variables
 
