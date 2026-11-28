@@ -124,7 +124,7 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
     from .config import Config
     from .synthesis import SynthesisClient
     from .storage import derive_storage_dir
-    from .pipeline import default_pipeline, SearchContext
+    from .search_core import SearchOptions, run_search
 
     config = Config()
 
@@ -132,102 +132,43 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
         vault_path = Path(vault)
         storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
         vault_config = config.find_vault(vault)
-        vault_model = vault_config.get('model') if vault_config else None
     else:
         vault_path = config.vault_path
         storage_dir = config.storage_dir
-        vault_model = None
+        vault_config = config.get_default_vault()
+    vault_model = vault_config.get('model') if vault_config else None
+    vault_name = vault_config["name"] if vault_config else str(vault_path)
+
+    def split_list(raw):
+        return [t.strip() for t in raw.split(",") if t.strip()] if raw else []
 
     try:
-        effective_model = vault_model or config.default_model
-
         client = SynthesisClient(
             vault_path=vault_path,
-            model=effective_model,
+            model=vault_model or config.default_model,
             storage_dir=storage_dir
         )
 
+        options = SearchOptions(
+            limit=limit,
+            min_score=min_score,
+            hybrid=hybrid if hybrid is not None else config.hybrid_search_enabled,
+            bm25_only=bm25_only,
+            rerank=rerank,
+            expand_query=expand_query,
+            time_boost=time_boost,
+            include_types=split_list(include_types),
+            exclude_types=split_list(exclude_types),
+            include_paths=list(include_paths),
+        )
+        outcome = run_search(
+            client, query, options,
+            config=config, vault_path=vault_path, vault_name=vault_name,
+        )
+        result_data = outcome.response
+        results = outcome.results
         original_query = query
-        expanded_query_str = None
-        if expand_query and not bm25_only:
-            from .query_expansion import QueryExpander
-            expander = QueryExpander(max_expansion_terms=3)
-            if expander.should_expand(query):
-                initial_data = client.search(query, limit=5)
-                query = expander.expand(query, initial_data.get('results', []), top_k=5)
-                if query != original_query:
-                    expanded_query_str = query
-
-        file_filter = None
-        if include_paths:
-            from .server_filters import build_file_filter
-            file_filter = build_file_filter(vault_path, list(include_paths), [])
-
-        if file_filter is not None and len(file_filter) == 0:
-            result_data = {'results': [], 'search_mode': 'semantic'}
-            results = []
-            search_mode = 'semantic'
-        elif bm25_only:
-            result_data = client.bm25_search(query, limit=limit * 10 if file_filter else limit)
-            results = result_data.get('results', [])
-            if file_filter is not None:
-                allowed = set(file_filter)
-                results = [r for r in results if r.get('relative_path') in allowed][:limit]
-                result_data['results'] = results
-        else:
-            use_hybrid = hybrid if hybrid is not None else config.hybrid_search_enabled
-            search_limit = limit * 3 if limit else 100
-
-            if use_hybrid:
-                result_data = client.hybrid_search(query, limit=search_limit, file_filter=file_filter)
-            else:
-                result_data = client.search(query, limit=search_limit, file_filter=file_filter)
-
-            results = result_data.get('results', [])
-            search_mode = "hybrid" if use_hybrid else "semantic"
-
-            services = {}
-            if time_boost:
-                from .time_scoring import TimeAwareScorer
-                time_decay_config = config._config.get("search", {}).get("time_decay", {})
-                services["time_scorer"] = TimeAwareScorer(
-                    half_life_days=time_decay_config.get("half_life_days", 90),
-                    max_boost=time_decay_config.get("max_boost", 0.2),
-                    enabled=True
-                )
-            if rerank:
-                from .reranker import CrossEncoderReranker
-                services["reranker"] = CrossEncoderReranker()
-
-            include_types_list = [t.strip() for t in include_types.split(",")] if include_types else []
-            exclude_types_list = [t.strip() for t in exclude_types.split(",")] if exclude_types else []
-
-            ctx = SearchContext(
-                query=query,
-                original_query=original_query,
-                vault_path=vault_path,
-                vault_name=vault or "",
-                limit=limit,
-                search_mode=search_mode,
-                params={
-                    "min_score": min_score,
-                    "rerank": rerank,
-                    "time_boost": time_boost,
-                    "include_types": include_types_list,
-                    "exclude_types": exclude_types_list,
-                },
-                services=services,
-            )
-            ctx.results = results
-            default_pipeline().run(ctx)
-            results = ctx.results
-
-            result_data['results'] = results
-            result_data['total'] = len(results)
-            result_data['query'] = original_query
-            result_data['search_mode'] = search_mode
-            if expanded_query_str:
-                result_data['expanded_query'] = expanded_query_str
+        expanded_query_str = result_data.get('expanded_query')
 
         # Log to search_log.db
         import asyncio as _asyncio
@@ -235,13 +176,7 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
         _log = _SearchLog(_search_log_path(storage_dir))
         _asyncio.run(_log.init())
         _asyncio.run(_log.log_search(
-            query=original_query,
-            vault=str(vault_path),
-            mode=result_data.get("search_mode", search_mode if not bm25_only else "bm25"),
-            limit=limit,
-            rerank=rerank,
-            expand_query=expand_query,
-            results=results,
+            **outcome.log_fields(query=original_query, vault=vault_name, options=options)
         ))
 
         if output_json:

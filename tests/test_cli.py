@@ -72,7 +72,8 @@ def vault(tmp_path_factory):
         "vault_path": str(vault_path),
         "index_path": None,
         "default_model": "all-MiniLM-L6-v2",
-        "search": {"hybrid_enabled": False},
+        "search": {"hybrid_enabled": False, "default_limit": 10},
+        "server": {"host": "127.0.0.1", "port": 8080},
     }))
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("TEMOA_CONFIG_PATH", str(config_path))
@@ -183,3 +184,56 @@ def test_search_is_logged_to_isolated_log(vault, isolated_search_log):
     row = asyncio.run(log.recent(1))[0]
     assert row["query"] == "a query only this test sends"
     assert row["mode"] == "semantic"
+
+
+def test_search_logs_vault_name_not_path(vault, isolated_search_log):
+    log = SearchLog(isolated_search_log)
+    search("vault name check", "--no-rerank")
+    row = asyncio.run(log.recent(1))[0]
+    assert row["query"] == "vault name check"
+    assert not row["vault"].startswith("/")
+
+
+# --------------------------------------------------------------------------- #
+# Parity: CLI and server answer the same query the same way (DEC-105)
+# --------------------------------------------------------------------------- #
+
+@pytest.fixture(scope="module")
+def server(vault):
+    from fastapi.testclient import TestClient
+    from temoa.server import app
+    with TestClient(app) as c:
+        yield c
+
+
+PARITY_CASES = [
+    # (CLI args, server query params)
+    (["sourdough bread", "--no-rerank"],
+     {"q": "sourdough bread", "rerank": "false"}),
+    (["how do I keep a starter alive"],
+     {"q": "how do I keep a starter alive"}),
+    (["tailscale", "--no-rerank", "--hybrid"],
+     {"q": "tailscale", "rerank": "false", "hybrid": "true"}),
+    (["prayer", "--no-rerank", "--min-score", "0", "--path", "L/Formulations/"],
+     {"q": "prayer", "rerank": "false", "min_score": "0",
+      "include_paths": '["L/Formulations/"]'}),
+    (["vpn", "--no-rerank", "--min-score", "0", "--type", "gleaning"],
+     {"q": "vpn", "rerank": "false", "min_score": "0",
+      "include_types": '["gleaning"]'}),
+    (["bread", "--no-rerank", "--min-score", "0", "--exclude-type", "daily"],
+     {"q": "bread", "rerank": "false", "min_score": "0",
+      "exclude_types": '["daily"]'}),
+    (["compost", "--bm25-only"],
+     {"q": "compost", "bm25_only": "true"}),
+]
+
+
+@pytest.mark.parametrize("cli_args,params", PARITY_CASES)
+def test_cli_server_parity(server, cli_args, params):
+    cli = search(*cli_args, "-n", "5")
+    resp = server.get("/search", params={**params, "limit": 5})
+    assert resp.status_code == 200, resp.text
+    srv = resp.json()
+    assert paths(cli) == paths(srv)
+    assert cli["search_mode"] == srv["search_mode"]
+    assert cli["total"] == srv["total"]

@@ -18,7 +18,7 @@ Making the server a warm cache for the CLI (DEC-105), following
 - [x] Test isolation from the search log (Entry 107)
 - [x] DEC-105: server is a warm cache; MODERNIZATION order revised
 - [x] CLI tests, `tests/test_cli.py` (Entry 108)
-- [ ] Step 3: one `run_search(query, options)` for CLI and server; `/search` accepts every CLI option
+- [x] Step 3: `search_core.run_search()` shared by CLI and server; parity tests
 - [ ] Step 4: server reloads its index when files on disk change
 - [ ] Step 5: CLI tries the server, falls back in-process
 - [ ] Step 6: Phase 1 (`caller`, `session`, log id returned by server) + vault-name logging fix
@@ -38,6 +38,5 @@ None
 
 ## Next Session
 
-Step 3: compare how `cli.py` `search()` and `server.py` `/search` build a
-search, extract the shared function, and keep `test_cli.py` and
-`test_server.py` green.
+Step 4: server reloads its index when the index files on disk change
+(check mtimes per request in `_get_client` / `ClientCache`).

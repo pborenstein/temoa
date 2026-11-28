@@ -1,7 +1,7 @@
 # Temoa Testing Guide
 
 **Last Updated**: 2026-11-27
-**Test Baseline**: 179 passed, 0 failed, 0 skipped
+**Test Baseline**: 187 passed, 0 failed, 0 skipped
 
 ---
 
@@ -55,7 +55,7 @@ uv run python -m pytest --cov=src/temoa --cov-report=html
 | Feature | Test File | Tests |
 |---------|-----------|-------|
 | Chunking | `test_chunking.py` | 19 |
-| CLI search | `test_cli.py` | 13 |
+| CLI search + CLI/server parity | `test_cli.py` | 21 |
 | Configuration | `test_config.py` | 8 |
 | Edge Cases | `test_edge_cases.py` | 21 |
 | Pipeline | `test_pipeline.py` | 23 |
@@ -73,7 +73,7 @@ uv run python -m pytest --cov=src/temoa --cov-report=html
 
 Server tests still read the real vault's index through the real config; only the log is isolated. CLI tests (`test_cli.py`) do not: they write seven notes to a temp vault, point `TEMOA_CONFIG_PATH` at a temp config, and index with `all-MiniLM-L6-v2` once per module.
 
-`test_cli.py` is the parity contract for DEC-105: when the CLI starts asking the warm server first, the same tests should pass with and without a server.
+`test_cli.py` is the parity contract for DEC-105. `test_cli_server_parity` runs the same queries through the CLI and through the server's `/search` (a `TestClient` on the same temp vault) and requires the same paths, order, mode and total.
 
 ---
 
