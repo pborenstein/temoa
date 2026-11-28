@@ -305,3 +305,20 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none; thin-client vs. retire-the-server stays open
 
 **Files**: `c17676a`, tag `v2.2.0`
+
+## Entry 107: Test Isolation from the Search Log; Resonance Junk (2026-11-27)
+
+**What**: Tests no longer write to the vault's `search_log.db`. Deleted the junk already there. Traced a second junk source to tlatecpana's resonance job and fixed it.
+
+**Why**: Junk rows skew `temoa log --stats` and would pollute Phase 1's `caller`/`session` columns and Phase 3 eval. MODERNIZATION.md step 1.
+
+**How**:
+- `search_log_path(storage_dir)` in `search_log.py`, honoring `TEMOA_SEARCH_LOG`; server and both CLI call sites use it. `tests/conftest.py` sets it session-wide. The old `test_server.py` fixture swapped the log only after lifespan opened the real one; `test_edge_cases.py` never swapped
+- Deleted 71 test rows: 7 suite runs × 10 queries (2026-07-04 ×6, 2026-10-23), plus row 245, a manual server smoke test. Entry 106's "three runs" undercounted
+- Deleted 10 cron rows: "Not logged in" ×5, "Failed to authenticate" ×3, `test` ×2, all Monday 12:00 UTC. Source: cahuitl `cron-resonance.sh` → tlatecpana `tools/resonance.py`, which searched each line of a failed `claude -p` as a theme. cahuitl fixed the token path 2026-10-28 (its DEC-016); runs since are clean
+- tlatecpana `7642098`: resonance uses `--output-format json`, trusts `is_error`, drops the line-per-theme fallback. `claude -p` JSON output is a list of events on success, a single result object on login failure (exit 1)
+- Real log: 586 → 505 rows; backups in that session's scratchpad only
+
+**Decisions**: none
+
+**Files**: `6c07f22` (branch `test-log-isolation`), tlatecpana `7642098`

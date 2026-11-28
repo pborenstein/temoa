@@ -1,7 +1,7 @@
 # Temoa Testing Guide
 
-**Last Updated**: 2026-07-04
-**Test Baseline**: 164 passed, 0 failed, 0 skipped
+**Last Updated**: 2026-11-27
+**Test Baseline**: 166 passed, 0 failed, 0 skipped
 
 ---
 
@@ -59,10 +59,18 @@ uv run python -m pytest --cov=src/temoa --cov-report=html
 | Edge Cases | `test_edge_cases.py` | 21 |
 | Pipeline | `test_pipeline.py` | 23 |
 | Reranker | `test_reranker.py` | 9 |
-| Search Log | `test_search_log.py` | 8 |
+| Search Log | `test_search_log.py` | 10 |
 | Server | `test_server.py` | 14 |
 | Storage | `test_storage.py` | 13 |
 | Unicode | `test_unicode.py` | 41 |
+
+---
+
+## Search Log Isolation
+
+`tests/conftest.py` sets `TEMOA_SEARCH_LOG` to a temp file for the whole session. Server lifespan and CLI resolve the log through `search_log_path()`, which honors it, so no test writes to a real vault's `search_log.db`. Any new code that opens the log must go through `search_log_path()`.
+
+Tests still read the real vault's index through the real config; only the log is isolated.
 
 ---
 
