@@ -43,6 +43,16 @@ None
   Server has had no real callers since 2026-04-17 (Entry 106)
 - `pytest` writes ~10 junk rows per run to the vault's search log (Entry 106)
 
+## Notes from meta-repo review (2026-11-26)
+
+- Unfinished: candidate review (17 rows in `~/Obsidian/amoxtli/.temoa/candidates.jsonl`), test isolation from `search_log.db`, Phases 1-3 of SEARCH-QUALITY-PLAN.md
+- No activity since 2026-10-22
+
+## Added 2026-11-27
+
+- `temoa search --path` pre-filters by path (the vault's pickup uses `--path L/Formulations/`)
+- `docs/MODERNIZATION.md`: gaps between the web-app design and CLI use, and an order of work. Its step 1 (test isolation) is the same as below
+
 ## Next Session
 
 Fix test isolation first (it would pollute Phase 1's new columns too), then
