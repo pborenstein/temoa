@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-11-28
-last_commit: a80a5a7
+last_commit: a837f2d
 branch: main
 ---
 
@@ -10,9 +10,8 @@ branch: main
 
 ## Current Focus
 
-CLI plus warm server is done and documented (MODERNIZATION steps 1-7).
-Ranking order and candidate pool were changed without measurement; Phase 2
-judgments are what will measure them.
+Phase 3: `temoa eval`. 25 searches are judged (23 harvested, 2 agent), so
+the ranking-order and candidate-pool changes can now be measured.
 
 ## Active Tasks
 
@@ -37,7 +36,8 @@ None
 - Tests: `TEMOA_SEARCH_LOG` and `TEMOA_NO_SERVER` set in conftest; `test_cli.py`
   holds parity and server-path tests (`via_server` fixture)
 - Daily notes are included by default (documented; skill corrected)
-- Real log: 507 rows, clean; rows from 2026-11-28 on carry session ids
+- Real log: 507 rows; `judgments` holds 25 searches (judge `harvest` 23, `agent` 2)
+- Unpushed: temoa main (since `733db08`), tlatecpana `f989fa5`
 
 ## Next Session
 

@@ -79,14 +79,14 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [ ] Build up search log data from real usage; review with `temoa log --stats`
 - [x] Search-quality plan: outcome logging, judged test set, eval — [SEARCH-QUALITY-PLAN.md](SEARCH-QUALITY-PLAN.md), Entry 104
 - [x] Plan Phase 0: transcript harvester (`scripts/harvest_transcripts.py`, `scripts/show_candidates.py`) — Entry 105
-- [ ] Review harvested candidates into judgments
+- [x] Harvested candidates into judgments: 23 searches under judge `harvest` (`scripts/import_harvest.py`) — Entry 115
 - [x] Search-quality Phase 1: `caller`, `session`, `served_by` columns (migration), log id printed and in `--json`, `--session`, `temoa log --session` — Entry 110
 - [x] MODERNIZATION step 7: UI leftovers removed, user docs rewritten, `docs/CLI.md` — Entry 111
 - [x] Rank by cross-encoder score: time boost adds to the cross-encoder logit; limit applied last — Entry 112
 - [x] Daily notes: included by default, documented; skill corrected (tlatecpana `29b9d8a`)
 - [x] Remove `temoa archaeology` — Entry 112
 - [x] Search-quality Phase 2: `judgments` table + `temoa judge <id>`; skill step (tlatecpana) — Entry 114
-- [ ] Search-quality Phase 3: `temoa eval` (recall@10, MRR, flood rate), once ~30 searches are judged
+- [ ] Search-quality Phase 3: `temoa eval` (recall@10, MRR, flood rate); 25 searches judged, building now
 - [ ] Known-miss list: queries where temoa returned nothing but the answer was in the vault — collect as regression set (plan Phases 1–2)
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)
