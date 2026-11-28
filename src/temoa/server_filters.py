@@ -6,24 +6,28 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 
+def _prop_matches(fm: dict, spec: dict) -> bool:
+    """Case-insensitive match; a list property matches if any item does."""
+    value = fm.get(spec["prop"])
+    if value is None:
+        return False
+    items = value if isinstance(value, list) else [value]
+    want = str(spec["value"]).lower()
+    return any(str(item).lower() == want for item in items)
+
+
 def filter_by_properties(results, include_props=None, exclude_props=None):
     if not include_props and not exclude_props:
         return results, 0
+    include_props = [f for f in include_props or [] if f.get("prop") and f.get("value")]
+    exclude_props = [f for f in exclude_props or [] if f.get("prop") and f.get("value")]
     filtered = []
     for result in results:
-        fm = result.get("frontmatter", {})
-        if include_props:
-            if not any(
-                str(fm.get(f["prop"], "")).lower() == str(f["value"]).lower()
-                for f in include_props if f.get("prop") and f.get("value")
-            ):
-                continue
-        if exclude_props:
-            if any(
-                str(fm.get(f["prop"], "")).lower() == str(f["value"]).lower()
-                for f in exclude_props if f.get("prop") and f.get("value")
-            ):
-                continue
+        fm = result.get("frontmatter") or {}
+        if include_props and not any(_prop_matches(fm, f) for f in include_props):
+            continue
+        if exclude_props and any(_prop_matches(fm, f) for f in exclude_props):
+            continue
         filtered.append(result)
     return filtered, len(results) - len(filtered)
 
@@ -33,10 +37,10 @@ def filter_by_tags(results, include_tags=None, exclude_tags=None):
         return results, 0
     filtered = []
     for result in results:
-        tags = result.get("frontmatter", {}).get("tags", [])
+        tags = (result.get("frontmatter") or {}).get("tags") or []
         if isinstance(tags, str):
             tags = [tags]
-        tags = [t.lstrip("#").lower() for t in tags]
+        tags = [str(t).lstrip("#").lower() for t in tags]
         if include_tags:
             if not any(t.lstrip("#").lower() in tags for t in include_tags):
                 continue
@@ -52,7 +56,8 @@ def filter_by_paths(results, include_paths=None, exclude_paths=None):
         return results, 0
     filtered = []
     for result in results:
-        p = result.get("file_path", "")
+        # vault-relative, so patterns never match the folders above the vault
+        p = result.get("relative_path", "")
         if include_paths and not any(pat in p for pat in include_paths):
             continue
         if exclude_paths and any(pat in p for pat in exclude_paths):
@@ -66,7 +71,7 @@ def filter_by_files(results, include_files=None, exclude_files=None):
         return results, 0
     filtered = []
     for result in results:
-        name = Path(result.get("file_path", "")).name
+        name = Path(result.get("relative_path") or result.get("file_path", "")).name
         if include_files and not any(pat in name for pat in include_files):
             continue
         if exclude_files and any(pat in name for pat in exclude_files):

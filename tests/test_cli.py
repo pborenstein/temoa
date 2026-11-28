@@ -54,6 +54,15 @@ NOTES = {
     ),
 }
 
+# Extra frontmatter lines per note, for tag and property filters
+EXTRA = {
+    "L/Gleanings/sourdough-starter.md":
+        'tags: [recipes, bread]\nauthor: ["[[Ed Conway]]", "[[Jo Baker]]"]\n',
+    "L/Gleanings/tailscale-mesh.md": "tags: networking\nauthor: \"[[A. Writer]]\"\n",
+    "Daily/2026-11-01.md": "tags: [bread]\n",
+    "Projects/garden.md": "tags:\n",  # null tags must not break tag filters
+}
+
 
 @pytest.fixture(scope="module")
 def vault(tmp_path_factory):
@@ -64,7 +73,8 @@ def vault(tmp_path_factory):
         path = vault_path / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
-            f"---\ntype: {note_type}\ndescription: {description}\n---\n\n"
+            f"---\ntype: {note_type}\ndescription: {description}\n"
+            f"{EXTRA.get(rel, '')}---\n\n"
             f"# {path.stem}\n\n{body}\n"
         )
     config_path = root / "config.json"
@@ -194,6 +204,71 @@ def test_search_logs_vault_name_not_path(vault, isolated_search_log):
     assert not row["vault"].startswith("/")
 
 
+def test_tag_filter(vault):
+    data = search("bread", "--no-rerank", "--min-score", "0", "--tag", "recipes")
+    assert paths(data) == ["L/Gleanings/sourdough-starter.md"]
+
+
+def test_tag_filter_comma_and_hash(vault):
+    data = search("bread", "--no-rerank", "--min-score", "0", "--tag", "#recipes,bread")
+    assert set(paths(data)) == {"L/Gleanings/sourdough-starter.md", "Daily/2026-11-01.md"}
+
+
+def test_exclude_tag_with_null_tags_in_pool(vault):
+    data = search("garden bread", "--no-rerank", "--min-score", "0", "--exclude-tag", "bread")
+    assert "Projects/garden.md" in paths(data)
+    assert "L/Gleanings/sourdough-starter.md" not in paths(data)
+    assert "Daily/2026-11-01.md" not in paths(data)
+
+
+def test_prop_matches_list_item(vault):
+    data = search("bread", "--no-rerank", "--min-score", "0",
+                  "--prop", "author=[[ed conway]]")
+    assert paths(data) == ["L/Gleanings/sourdough-starter.md"]
+
+
+def test_prop_repeated_any_match(vault):
+    data = search("notes", "--no-rerank", "--min-score", "0",
+                  "--prop", "type=project", "--prop", "author=[[A. Writer]]")
+    assert set(paths(data)) == {"Projects/garden.md", "L/Gleanings/tailscale-mesh.md"}
+
+
+def test_exclude_prop(vault):
+    data = search("bread", "--no-rerank", "--min-score", "0", "--exclude-prop", "type=daily")
+    assert paths(data)
+    assert not any(p.startswith("Daily/") for p in paths(data))
+
+
+def test_prop_without_equals_is_usage_error(vault):
+    result = CliRunner().invoke(main, ["search", "x", "--prop", "author"])
+    assert result.exit_code == 2
+    assert "KEY=VALUE" in result.output
+
+
+def test_file_filter(vault):
+    data = search("starter", "--no-rerank", "--min-score", "0", "--file", "sourdough")
+    assert paths(data) == ["L/Gleanings/sourdough-starter.md"]
+
+
+def test_exclude_file(vault):
+    data = search("bread", "--no-rerank", "--min-score", "0", "--exclude-file", "2026-")
+    assert paths(data)
+    assert not any(p.startswith("Daily/") for p in paths(data))
+
+
+def test_exclude_path(vault):
+    data = search("bread", "--no-rerank", "--min-score", "0", "--exclude-path", "Daily/")
+    assert paths(data)
+    assert not any(p.startswith("Daily/") for p in paths(data))
+
+
+def test_exclude_path_ignores_folders_above_vault(vault):
+    # the temp vault lives under a folder named "cli0" or similar
+    above = vault.parent.name
+    data = search("bread", "--no-rerank", "--min-score", "0", "--exclude-path", above)
+    assert paths(data)
+
+
 # --------------------------------------------------------------------------- #
 # Parity: CLI and server answer the same query the same way (DEC-105)
 # --------------------------------------------------------------------------- #
@@ -225,6 +300,18 @@ PARITY_CASES = [
       "exclude_types": '["daily"]'}),
     (["compost", "--bm25-only"],
      {"q": "compost", "bm25_only": "true"}),
+    (["bread", "--no-rerank", "--min-score", "0", "--tag", "bread"],
+     {"q": "bread", "rerank": "false", "min_score": "0",
+      "include_tags": '["bread"]'}),
+    (["bread", "--no-rerank", "--min-score", "0", "--prop", "author=[[Ed Conway]]"],
+     {"q": "bread", "rerank": "false", "min_score": "0",
+      "include_props": '[{"prop": "author", "value": "[[Ed Conway]]"}]'}),
+    (["vpn", "--no-rerank", "--min-score", "0", "--file", "tailscale"],
+     {"q": "vpn", "rerank": "false", "min_score": "0",
+      "include_files": '["tailscale"]'}),
+    (["bread", "--no-rerank", "--min-score", "0", "--exclude-path", "Daily/"],
+     {"q": "bread", "rerank": "false", "min_score": "0",
+      "exclude_paths": '["Daily/"]'}),
 ]
 
 
@@ -234,6 +321,7 @@ def test_cli_server_parity(server, cli_args, params):
     resp = server.get("/search", params={**params, "limit": 5})
     assert resp.status_code == 200, resp.text
     srv = resp.json()
+    assert paths(cli), "parity case should return results, or it proves nothing"
     assert paths(cli) == paths(srv)
     assert cli["search_mode"] == srv["search_mode"]
     assert cli["total"] == srv["total"]

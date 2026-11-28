@@ -94,6 +94,22 @@ def server(host, port, reload, log_level):
     )
 
 
+def _parse_props(ctx, param, values):
+    """KEY=VALUE pairs -> [{"prop": KEY, "value": VALUE}]."""
+    props = []
+    for raw in values:
+        key, sep, value = raw.partition("=")
+        if not sep or not key.strip() or not value.strip():
+            raise click.BadParameter(f"expected KEY=VALUE, got {raw!r}")
+        props.append({"prop": key.strip(), "value": value.strip()})
+    return props
+
+
+def _split_repeated(values):
+    """Repeatable option whose values may also be comma-separated."""
+    return [v.strip() for raw in values for v in raw.split(",") if v.strip()]
+
+
 @main.command()
 @click.argument('query')
 @click.option('--limit', '-n', default=10, type=int, help='Number of results (default: 10)')
@@ -101,6 +117,13 @@ def server(host, port, reload, log_level):
 @click.option('--type', '-t', 'include_types', default=None, help='Include only these types (comma-separated, e.g. "gleaning,article")')
 @click.option('--exclude-type', '-x', 'exclude_types', default=None, help='Exclude these types (comma-separated, e.g. "daily")')
 @click.option('--path', '-p', 'include_paths', multiple=True, help='Search only files whose vault-relative path contains this text; repeatable. Filters before search, unlike --type')
+@click.option('--exclude-path', 'exclude_paths', multiple=True, help='Drop results whose vault-relative path contains this text; repeatable')
+@click.option('--file', 'include_files', multiple=True, help='Search only files whose name contains this text; repeatable. Filters before search')
+@click.option('--exclude-file', 'exclude_files', multiple=True, help='Drop results whose file name contains this text; repeatable')
+@click.option('--tag', 'include_tags', multiple=True, help='Keep only results with any of these frontmatter tags; repeatable or comma-separated. Filters after retrieval, like --type')
+@click.option('--exclude-tag', 'exclude_tags', multiple=True, help='Drop results with any of these frontmatter tags; repeatable or comma-separated')
+@click.option('--prop', 'include_props', multiple=True, callback=_parse_props, metavar='KEY=VALUE', help='Keep only results whose frontmatter KEY equals VALUE (case-insensitive; list properties match any item); repeatable, any match keeps. Filters after retrieval')
+@click.option('--exclude-prop', 'exclude_props', multiple=True, callback=_parse_props, metavar='KEY=VALUE', help='Drop results whose frontmatter KEY equals VALUE; repeatable')
 @click.option('--hybrid', is_flag=True, default=None, help='Use hybrid search (BM25 + semantic)')
 @click.option('--rerank/--no-rerank', default=True, help='Use cross-encoder re-ranking (default: enabled)')
 @click.option('--expand/--no-expand', 'expand_query', default=False, help='Expand short queries with TF-IDF terms')
@@ -108,7 +131,8 @@ def server(host, port, reload, log_level):
 @click.option('--bm25-only', is_flag=True, help='Use BM25 keyword search only')
 @click.option('--json', 'output_json', is_flag=True, help='Output as JSON')
 @click.option('--vault', default=None, type=click.Path(exists=True), help='Vault path (default: from config)')
-def search(query, limit, min_score, include_types, exclude_types, include_paths, hybrid, rerank, expand_query, time_boost, bm25_only, output_json, vault):
+def search(query, limit, min_score, include_types, exclude_types, include_paths, exclude_paths,
+           include_files, exclude_files, include_tags, exclude_tags, include_props, exclude_props, hybrid, rerank, expand_query, time_boost, bm25_only, output_json, vault):
     """Search the vault by meaning.
 
     \b
@@ -118,6 +142,9 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
       temoa search "saved articles" --type gleaning
       temoa search "topic" --exclude-type daily
       temoa search "prayer" --path L/Formulations/
+      temoa search "bread" --tag recipes --exclude-path Daily/
+      temoa search "essays" --prop author="[[Ed Conway]]"
+      temoa search "agent" --file CLAUDE
       temoa search "AI tools" --min-score 0.5
       temoa search "obsidian" --json
     """
@@ -160,6 +187,13 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
             include_types=split_list(include_types),
             exclude_types=split_list(exclude_types),
             include_paths=list(include_paths),
+            exclude_paths=list(exclude_paths),
+            include_files=list(include_files),
+            exclude_files=list(exclude_files),
+            include_tags=_split_repeated(include_tags),
+            exclude_tags=_split_repeated(exclude_tags),
+            include_props=include_props,
+            exclude_props=exclude_props,
         )
         outcome = run_search(
             client, query, options,

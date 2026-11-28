@@ -1,7 +1,7 @@
 # Temoa Testing Guide
 
 **Last Updated**: 2026-11-27
-**Test Baseline**: 187 passed, 0 failed, 0 skipped
+**Test Baseline**: 202 passed, 0 failed, 0 skipped
 
 ---
 
@@ -55,7 +55,7 @@ uv run python -m pytest --cov=src/temoa --cov-report=html
 | Feature | Test File | Tests |
 |---------|-----------|-------|
 | Chunking | `test_chunking.py` | 19 |
-| CLI search + CLI/server parity | `test_cli.py` | 21 |
+| CLI search + CLI/server parity | `test_cli.py` | 36 |
 | Configuration | `test_config.py` | 8 |
 | Edge Cases | `test_edge_cases.py` | 21 |
 | Pipeline | `test_pipeline.py` | 23 |
