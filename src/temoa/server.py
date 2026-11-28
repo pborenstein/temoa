@@ -17,7 +17,7 @@ from .pipeline import SearchContext, default_pipeline
 from .query_expansion import QueryExpander
 from .rate_limiter import RateLimiter
 from .reranker import CrossEncoderReranker
-from .search_log import SearchLog
+from .search_log import SearchLog, search_log_path
 from .storage import derive_storage_dir, get_vault_metadata, validate_storage_safe
 from .synthesis import SynthesisClient, SynthesisError
 from .time_scoring import TimeAwareScorer
@@ -113,8 +113,7 @@ async def lifespan(app: FastAPI):
         )
         logger.info("  ✓ Time-aware scorer initialized")
 
-        search_log_path = default_storage_dir / "search_log.db"
-        search_log = SearchLog(search_log_path)
+        search_log = SearchLog(search_log_path(default_storage_dir))
         await search_log.init()
         logger.info("  ✓ Search log initialized")
 

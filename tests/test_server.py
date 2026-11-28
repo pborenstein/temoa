@@ -2,18 +2,13 @@
 import pytest
 from fastapi.testclient import TestClient
 from temoa.server import app
-from temoa.search_log import SearchLog
 
 
 @pytest.fixture(scope="module")
-def client(tmp_path_factory):
-    """Create test client with lifespan context, using a tmp search log."""
-    tmp = tmp_path_factory.mktemp("search_log")
+def client(isolated_search_log):
+    """Test client with lifespan context; conftest points the log at a tmp file."""
     with TestClient(app) as c:
-        import asyncio
-        log = SearchLog(tmp / "search_log.db")
-        asyncio.get_event_loop().run_until_complete(log.init())
-        c.app.state.search_log = log
+        assert c.app.state.search_log.path == isolated_search_log
         yield c
 
 

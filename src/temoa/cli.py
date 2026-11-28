@@ -230,8 +230,8 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
 
         # Log to search_log.db
         import asyncio as _asyncio
-        from .search_log import SearchLog as _SearchLog
-        _log = _SearchLog(storage_dir / "search_log.db")
+        from .search_log import SearchLog as _SearchLog, search_log_path as _search_log_path
+        _log = _SearchLog(_search_log_path(storage_dir))
         _asyncio.run(_log.init())
         _asyncio.run(_log.log_search(
             query=original_query,
@@ -660,7 +660,7 @@ def log(vault, recent, show_stats, detail, output_json):
     """
     import asyncio
     from .config import Config
-    from .search_log import SearchLog
+    from .search_log import SearchLog, search_log_path
     from .storage import derive_storage_dir
 
     config = Config()
@@ -672,7 +672,7 @@ def log(vault, recent, show_stats, detail, output_json):
         vault_path = config.vault_path
         storage_dir = config.storage_dir
 
-    log_path = storage_dir / "search_log.db"
+    log_path = search_log_path(storage_dir)
     if not log_path.exists():
         click.echo(f"No search log found at {log_path}. Start the server and run some searches first.")
         return

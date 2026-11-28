@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from temoa.search_log import SearchLog
+from temoa.search_log import LOG_PATH_ENV, SearchLog, search_log_path
 
 
 @pytest.fixture
@@ -106,3 +106,14 @@ def test_init_idempotent(log_path, search_log):
     run(search_log.init())
     run(search_log.init())  # second init must not fail
     assert log_path.exists()
+
+
+def test_search_log_path_default(monkeypatch, tmp_path):
+    monkeypatch.delenv(LOG_PATH_ENV, raising=False)
+    assert search_log_path(tmp_path) == tmp_path / "search_log.db"
+
+
+def test_search_log_path_env_override(monkeypatch, tmp_path):
+    override = tmp_path / "elsewhere.db"
+    monkeypatch.setenv(LOG_PATH_ENV, str(override))
+    assert search_log_path(tmp_path / "storage") == override

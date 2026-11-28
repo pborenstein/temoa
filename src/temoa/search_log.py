@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import statistics
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -41,6 +42,21 @@ CREATE TABLE IF NOT EXISTS searches (
 CREATE INDEX IF NOT EXISTS idx_timestamp ON searches(timestamp);
 CREATE INDEX IF NOT EXISTS idx_vault     ON searches(vault, timestamp);
 """
+
+
+LOG_PATH_ENV = "TEMOA_SEARCH_LOG"
+
+
+def search_log_path(storage_dir: Path) -> Path:
+    """Where the search log lives for a vault's storage dir.
+
+    TEMOA_SEARCH_LOG overrides it; the test suite sets it so tests never
+    write to a real vault's log.
+    """
+    override = os.environ.get(LOG_PATH_ENV)
+    if override:
+        return Path(override).expanduser()
+    return storage_dir / "search_log.db"
 
 
 def _final_score(result: dict) -> Optional[float]:
