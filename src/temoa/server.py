@@ -15,6 +15,7 @@ from .config import Config, ConfigError
 from .query_expansion import QueryExpander
 from .rate_limiter import RateLimiter
 from .reranker import CrossEncoderReranker
+from .fingerprint import HEADER as FINGERPRINT_HEADER, code_fingerprint
 from .search_core import SearchOptions, SearchServices, build_time_scorer, run_search
 from .search_log import SearchLog, search_log_path
 from .storage import derive_storage_dir, get_vault_metadata, validate_storage_safe
@@ -104,6 +105,7 @@ async def lifespan(app: FastAPI):
         logger.info("  ✓ Query expander initialized")
 
         time_scorer = build_time_scorer(config)
+        logger.info(f"  ✓ Code fingerprint {code_fingerprint()}")
         logger.info("  ✓ Time-aware scorer initialized")
 
         search_log = SearchLog(search_log_path(default_storage_dir))
@@ -197,6 +199,7 @@ async def health(request: Request, vault: Optional[str] = None):
             "vault": str(vault_path),
             "vault_name": vault_name,
             "files_indexed": stats.get("total_files") or stats.get("file_count", 0),
+            "code_fingerprint": code_fingerprint(),
         })
     except Exception as e:
         logger.error(f"Health check failed: {e}", exc_info=True)
@@ -319,7 +322,7 @@ async def search(
     request: Request,
     q: str = Query(..., min_length=1, description="Search query"),
     vault: Optional[str] = Query(default=None),
-    limit: Optional[int] = Query(default=None, ge=1, le=100),
+    limit: Optional[int] = Query(default=None, ge=1, le=1000),
     min_score: float = Query(default=0.3, ge=0.0, le=1.0),
     include_types: Optional[str] = Query(default=None, description='JSON array: ["gleaning","article"]'),
     exclude_types: Optional[str] = Query(default=None, description='JSON array: ["daily"]'),
@@ -340,6 +343,16 @@ async def search(
     pipeline_debug: bool = Query(default=False),
 ):
     config: Config = request.app.state.config
+
+    # The CLI sends its code fingerprint; refuse (without searching or
+    # logging) when it differs, so the CLI falls back to in-process search
+    client_fp = request.headers.get(FINGERPRINT_HEADER)
+    if client_fp and client_fp != code_fingerprint():
+        return JSONResponse(status_code=409, content={
+            "detail": "server is running different code; restart it",
+            "server_fingerprint": code_fingerprint(),
+        })
+
     _check_rate_limit(request, "search", config)
 
     import json
@@ -394,4 +407,4 @@ async def search(
     search_log: SearchLog = request.app.state.search_log
     await search_log.log_search(**outcome.log_fields(query=q, vault=vault_name, options=options))
 
-    return JSONResponse(content=sanitize_unicode(outcome.response))
+    return JSONResponse(content=sanitize_unicode({**outcome.response, "served_by": "server"}))

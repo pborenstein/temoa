@@ -91,7 +91,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] CLI tests for `search` (`tests/test_cli.py`, temp vault) — Entry 108
 - [x] One search function for CLI and server: `search_core.run_search()` (MODERNIZATION step 3)
 - [x] Server reloads index when files on disk change (step 4): only BM25 was cached; `BM25Index.reload_if_changed()`
-- [ ] CLI tries server first, falls back in-process (step 5)
+- [x] CLI tries server first, falls back in-process (step 5): ~0.5 s vs ~4.5 s; code fingerprint guards stale servers
 - [x] Release v2.2.0 (Phase 0 harvester)
 
 ### Tunable Parameters

@@ -130,10 +130,14 @@ def _split_repeated(values):
 @click.option('--time-boost/--no-time-boost', 'time_boost', default=True, help='Boost recent documents')
 @click.option('--bm25-only', is_flag=True, help='Use BM25 keyword search only')
 @click.option('--json', 'output_json', is_flag=True, help='Output as JSON')
+@click.option('--local', is_flag=True, help='Search in this process; skip the warm server (also TEMOA_NO_SERVER=1)')
 @click.option('--vault', default=None, type=click.Path(exists=True), help='Vault path (default: from config)')
 def search(query, limit, min_score, include_types, exclude_types, include_paths, exclude_paths,
-           include_files, exclude_files, include_tags, exclude_tags, include_props, exclude_props, hybrid, rerank, expand_query, time_boost, bm25_only, output_json, vault):
+           include_files, exclude_files, include_tags, exclude_tags, include_props, exclude_props, hybrid, rerank, expand_query, time_boost, bm25_only, output_json, local, vault):
     """Search the vault by meaning.
+
+    Uses the warm server when it is running the same code, otherwise
+    searches in this process (and says why on stderr).
 
     \b
     Examples:
@@ -152,6 +156,7 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
     from .synthesis import SynthesisClient
     from .storage import derive_storage_dir
     from .search_core import SearchOptions, run_search
+    from .server_client import ServerUnavailable, search_via_server, server_disabled
 
     config = Config()
 
@@ -170,12 +175,6 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
         return [t.strip() for t in raw.split(",") if t.strip()] if raw else []
 
     try:
-        client = SynthesisClient(
-            vault_path=vault_path,
-            model=vault_model or config.default_model,
-            storage_dir=storage_dir
-        )
-
         options = SearchOptions(
             limit=limit,
             min_score=min_score,
@@ -195,23 +194,37 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
             include_props=include_props,
             exclude_props=exclude_props,
         )
-        outcome = run_search(
-            client, query, options,
-            config=config, vault_path=vault_path, vault_name=vault_name,
-        )
-        result_data = outcome.response
-        results = outcome.results
+        # Warm server first (DEC-105); it logs the searches it answers
+        result_data = None
+        if not local and not server_disabled():
+            try:
+                result_data = search_via_server(config, query, options, vault=vault)
+            except ServerUnavailable as e:
+                click.echo(f"temoa: searching locally ({e})", err=True)
+
+        if result_data is None:
+            client = SynthesisClient(
+                vault_path=vault_path,
+                model=vault_model or config.default_model,
+                storage_dir=storage_dir
+            )
+            outcome = run_search(
+                client, query, options,
+                config=config, vault_path=vault_path, vault_name=vault_name,
+            )
+            result_data = {**outcome.response, "served_by": "local"}
+
+            import asyncio as _asyncio
+            from .search_log import SearchLog as _SearchLog, search_log_path as _search_log_path
+            _log = _SearchLog(_search_log_path(storage_dir))
+            _asyncio.run(_log.init())
+            _asyncio.run(_log.log_search(
+                **outcome.log_fields(query=query, vault=vault_name, options=options)
+            ))
+
+        results = result_data.get('results', [])
         original_query = query
         expanded_query_str = result_data.get('expanded_query')
-
-        # Log to search_log.db
-        import asyncio as _asyncio
-        from .search_log import SearchLog as _SearchLog, search_log_path as _search_log_path
-        _log = _SearchLog(_search_log_path(storage_dir))
-        _asyncio.run(_log.init())
-        _asyncio.run(_log.log_search(
-            **outcome.log_fields(query=original_query, vault=vault_name, options=options)
-        ))
 
         if output_json:
             click.echo(json.dumps(result_data, indent=2))

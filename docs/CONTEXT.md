@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-11-27
-last_commit: caa72e7
+last_commit: 462c4a1
 branch: test-log-isolation
 ---
 
@@ -20,7 +20,7 @@ Making the server a warm cache for the CLI (DEC-105), following
 - [x] CLI tests, `tests/test_cli.py` (Entry 108)
 - [x] Step 3: `search_core.run_search()` shared by CLI and server; parity tests
 - [x] Step 4: BM25 reloads when its files change (embeddings were never cached)
-- [ ] Step 5: CLI tries the server, falls back in-process
+- [x] Step 5: CLI uses the server (~0.5 s), falls back locally; fingerprint guard
 - [ ] Step 6: Phase 1 (`caller`, `session`, log id returned by server)
 - [ ] Review candidates (`scripts/show_candidates.py`) (Philip)
 
@@ -38,5 +38,5 @@ None
 
 ## Next Session
 
-Step 5: CLI asks the server first (short connect timeout, server URL from
-config), falls back in-process; parity tests run both ways.
+Step 6: Phase 1. `caller`/`session` columns with a migration; CLI passes
+them to the server; server returns the log row id and the CLI prints it.

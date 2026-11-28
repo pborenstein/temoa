@@ -99,7 +99,7 @@ See `docs/IMPLEMENTATION.md` and `docs/CONTEXT.md` for current status.
 
 ### Test Baseline
 
-Run `uv run pytest`. Current: 208 passed, 0 failed, 0 skipped.
+Run `uv run pytest`. Current: 229 passed, 0 failed, 0 skipped.
 
 ---
 
@@ -137,6 +137,10 @@ uv run temoa vaults
 # launchd service
 cd launchd && ./install.sh
 launchctl list | grep temoa
+launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa   # restart after code changes
+
+# `temoa search` uses the server when it runs the same code (fingerprint),
+# otherwise searches in-process and says why on stderr; --local skips the server
 ```
 
 ---

@@ -1,7 +1,7 @@
 # Temoa Testing Guide
 
 **Last Updated**: 2026-11-27
-**Test Baseline**: 208 passed, 0 failed, 0 skipped
+**Test Baseline**: 229 passed, 0 failed, 0 skipped
 
 ---
 
@@ -55,7 +55,7 @@ uv run python -m pytest --cov=src/temoa --cov-report=html
 | Feature | Test File | Tests |
 |---------|-----------|-------|
 | Chunking | `test_chunking.py` | 19 |
-| CLI search + CLI/server parity | `test_cli.py` | 36 |
+| CLI search, CLI/server parity, CLI via server + fallback | `test_cli.py` | 57 |
 | Configuration | `test_config.py` | 8 |
 | Edge Cases | `test_edge_cases.py` | 21 |
 | Index reload (server sees CLI reindex) | `test_index_reload.py` | 6 |
@@ -68,7 +68,10 @@ uv run python -m pytest --cov=src/temoa --cov-report=html
 
 ---
 
-## Search Log Isolation
+## Search Log and Server Isolation
+
+`conftest.py` also sets `TEMOA_NO_SERVER=1`, so a Temoa server running on the machine never answers test searches. Tests of the server path (`via_server` fixture in `test_cli.py`) unset it and route the CLI's HTTP call into a `TestClient`.
+
 
 `tests/conftest.py` sets `TEMOA_SEARCH_LOG` to a temp file for the whole session. Server lifespan and CLI resolve the log through `search_log_path()`, which honors it, so no test writes to a real vault's `search_log.db`. Any new code that opens the log must go through `search_log_path()`.
 

@@ -96,7 +96,7 @@ def search(*args):
     """Run `temoa search ... --json --no-rerank` and return parsed output."""
     result = CliRunner().invoke(main, ["search", *args, "--json"])
     assert result.exit_code == 0, result.output
-    return json.loads(result.output)
+    return json.loads(result.stdout)
 
 
 def paths(data):
@@ -325,3 +325,125 @@ def test_cli_server_parity(server, cli_args, params):
     assert paths(cli) == paths(srv)
     assert cli["search_mode"] == srv["search_mode"]
     assert cli["total"] == srv["total"]
+
+
+# --------------------------------------------------------------------------- #
+# CLI through the warm server (DEC-105 step 5)
+# --------------------------------------------------------------------------- #
+
+@pytest.fixture
+def via_server(server, monkeypatch):
+    """Let the CLI use the server, routing its HTTP calls into the TestClient."""
+    import temoa.server_client as sc
+    monkeypatch.delenv(sc.NO_SERVER_ENV, raising=False)
+
+    def http_get(url, params, headers):
+        resp = server.get("/search", params=params, headers=headers)
+        return resp.status_code, resp.json()
+
+    monkeypatch.setattr(sc, "_http_get", http_get)
+    return server
+
+
+def log_count(path):
+    log = SearchLog(path)
+    asyncio.run(log.init())
+    return asyncio.run(log.get_stats())["total_searches"]
+
+
+@pytest.mark.parametrize("cli_args,params", PARITY_CASES)
+def test_cli_via_server_matches_local(via_server, monkeypatch, cli_args, params):
+    served = search(*cli_args, "-n", "5")
+    assert served["served_by"] == "server"
+    local = search(*cli_args, "-n", "5", "--local")
+    assert local["served_by"] == "local"
+    assert paths(served) and paths(served) == paths(local)
+    assert served["search_mode"] == local["search_mode"]
+
+
+def test_served_search_logged_once(via_server, isolated_search_log):
+    before = log_count(isolated_search_log)
+    assert search("compost garden", "--no-rerank")["served_by"] == "server"
+    assert log_count(isolated_search_log) == before + 1
+
+
+def test_text_output_via_server(via_server):
+    result = CliRunner().invoke(main, ["search", "compost garden", "--no-rerank"])
+    assert result.exit_code == 0, result.output
+    assert "Projects/garden.md" in result.stdout
+    assert result.stderr == ""
+
+
+def test_falls_back_when_server_not_running(vault, monkeypatch, isolated_search_log):
+    import temoa.server_client as sc
+    monkeypatch.delenv(sc.NO_SERVER_ENV, raising=False)
+
+    def refused(url, params, headers):
+        raise sc.ServerUnavailable("server not running")
+
+    monkeypatch.setattr(sc, "_http_get", refused)
+    before = log_count(isolated_search_log)
+    result = CliRunner().invoke(main, ["search", "compost", "--no-rerank", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["served_by"] == "local"
+    assert "searching locally (server not running)" in result.stderr
+    assert log_count(isolated_search_log) == before + 1
+
+
+def test_falls_back_when_server_runs_other_code(via_server, monkeypatch, isolated_search_log):
+    import temoa.server_client as sc
+    monkeypatch.setattr(sc, "code_fingerprint", lambda: "0000000000000000")
+    before = log_count(isolated_search_log)
+    result = CliRunner().invoke(main, ["search", "compost", "--no-rerank", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["served_by"] == "local"
+    assert "different code; restart it" in result.stderr
+    # the server refused without searching, so only the local search is logged
+    assert log_count(isolated_search_log) == before + 1
+
+
+def test_falls_back_on_server_error(via_server, monkeypatch):
+    import temoa.server_client as sc
+    monkeypatch.setattr(sc, "_http_get", lambda url, params, headers: (500, {"detail": "boom"}))
+    result = CliRunner().invoke(main, ["search", "compost", "--no-rerank", "--json"])
+    assert json.loads(result.stdout)["served_by"] == "local"
+    assert "server returned 500: boom" in result.stderr
+
+
+def test_local_flag_skips_server(via_server, monkeypatch):
+    import temoa.server_client as sc
+    monkeypatch.setattr(sc, "_http_get", lambda *a: pytest.fail("contacted the server"))
+    assert search("compost", "--no-rerank", "--local")["served_by"] == "local"
+
+
+def test_no_server_env_skips_server(via_server, monkeypatch):
+    import temoa.server_client as sc
+    monkeypatch.setenv(sc.NO_SERVER_ENV, "1")
+    monkeypatch.setattr(sc, "_http_get", lambda *a: pytest.fail("contacted the server"))
+    assert search("compost", "--no-rerank")["served_by"] == "local"
+
+
+def test_server_url_rewrites_wildcard_host():
+    from types import SimpleNamespace
+    from temoa.server_client import server_url
+    assert server_url(SimpleNamespace(server_host="0.0.0.0", server_port=8080)) == "http://127.0.0.1:8080"
+    assert server_url(SimpleNamespace(server_host="10.0.0.5", server_port=9000)) == "http://10.0.0.5:9000"
+
+
+def test_http_get_refused_connection_is_not_running():
+    import socket
+    import temoa.server_client as sc
+    with socket.socket() as s:  # grab a free port, then close it so nothing listens
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    with pytest.raises(sc.ServerUnavailable, match="server not running"):
+        sc._http_get(f"http://127.0.0.1:{port}/search", {}, {})
+
+
+def test_falls_back_when_server_predates_fingerprints(via_server, monkeypatch):
+    """A server from before step 5 ignores the header and omits served_by."""
+    import temoa.server_client as sc
+    monkeypatch.setattr(sc, "_http_get", lambda url, params, headers: (200, {"results": [], "total": 0}))
+    result = CliRunner().invoke(main, ["search", "compost", "--no-rerank", "--json"])
+    assert json.loads(result.stdout)["served_by"] == "local"
+    assert "different code; restart it" in result.stderr
