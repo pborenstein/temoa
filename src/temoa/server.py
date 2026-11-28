@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .__version__ import __version__
@@ -148,14 +147,6 @@ app = FastAPI(
     version=__version__,
     lifespan=lifespan,
 )
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["GET", "POST"],
-    allow_headers=["*"],
-)
-
 
 # --------------------------------------------------------------------------- #
 # Vault helper

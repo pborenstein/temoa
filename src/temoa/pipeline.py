@@ -16,7 +16,7 @@ Scores are currently scattered across inconsistent top-level fields
 (``similarity_score``, ``bm25_score``, ``rrf_score``, ``cross_encoder_score``,
 ``time_boost``). :func:`set_score` introduces a canonical ``result["scores"]``
 dict **additively** — it writes both the canonical name and the legacy flat
-field — so existing consumers (the ``search.html`` Explorer, ``time_scoring``,
+field — so existing consumers (``time_scoring``,
 ``deduplicate_chunks``, the reranker) keep working unchanged while new code can
 read the unified envelope via :func:`score_view`.
 """
