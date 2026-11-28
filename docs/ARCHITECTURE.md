@@ -56,7 +56,7 @@ The side that ran the search writes one row to the search log and returns its id
 
 | Module | Role |
 |:-------|:-----|
-| `engine/` | Embedding engine: model registry, vault reader, chunking, vector store, temporal archaeology |
+| `engine/` | Embedding engine: model registry, vault reader, chunking, vector store |
 | `storage.py` | Where a vault's index lives; refuses to overwrite another vault's index |
 | `search_log.py` | SQLite search log, schema migration, `search_log_path()` |
 
@@ -176,7 +176,7 @@ With `--enable-chunking`, files of 4,000 characters or more are split into 2,000
 
 The server has no authentication. It trusts every client that can reach its port.
 
-- The default `server.host` of `0.0.0.0` accepts connections from the local network, not just this machine. Since agents on this machine are the only clients, `127.0.0.1` is enough.
+- The server listens on `0.0.0.0`, so machines on the local network and on Tailscale can reach it. The network is the access control.
 - Rate limits: 1,000 searches and 5 reindexes per hour per client address (`rate_limits` in the config).
 - Time scoring resolves each result's path and skips any that falls outside the vault root.
 

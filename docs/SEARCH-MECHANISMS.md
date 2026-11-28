@@ -17,10 +17,13 @@ retrieval: semantic │ hybrid │ BM25-only        limit × 3 candidates
 score filter (semantic only) → status filter → type/tag/prop/path/file filters
   │
   ▼
-cross-encoder rerank → keeps the top `limit`
+cross-encoder rerank: scores and reorders every candidate
   │
   ▼
-time boost → re-sorts by boosted similarity or RRF score
+time boost: nudges the score that sets the order, re-sorts
+  │
+  ▼
+limit
 ```
 
 BM25-only search stops after retrieval: it applies the pre-retrieval filters and nothing after.
@@ -91,7 +94,7 @@ Nothing is excluded by default; daily notes appear unless filtered out.
 
 ### Cross-encoder reranking
 
-`CrossEncoderReranker`, on by default, model `cross-encoder/ms-marco-MiniLM-L-6-v2`. The first-stage models embed query and note separately; the cross-encoder reads each (query, note) pair together and scores it, which captures relevance the separate embeddings miss. It scores up to 100 candidates and keeps the best `limit`, recording `cross_encoder_score`.
+`CrossEncoderReranker`, on by default, model `cross-encoder/ms-marco-MiniLM-L-6-v2`. The first-stage models embed query and note separately; the cross-encoder reads each (query, note) pair together and scores it, which captures relevance the separate embeddings miss. It scores 100 candidates, or `limit` if that is larger, records `cross_encoder_score`, and sorts by it. It does not truncate; the limit is applied after time boost.
 
 The score is a raw logit with no fixed range:
 
@@ -106,24 +109,34 @@ Scores compare only within one query. When every result is negative, the vault h
 
 ### Time boost
 
-`TimeAwareScorer`, on by default. Reads each file's modification time and multiplies a score by `1 + boost`:
+`TimeAwareScorer`, on by default. Reads each file's modification time and computes:
 
 ```
 boost = max_boost × 0.5 ^ (days_old / half_life_days)        defaults: 0.2, 90
 ```
 
-| Age | Boost |
-|:----|:------|
-| Today | +20% |
-| 90 days | +10% |
-| 180 days | +5% |
-| 1 year | about +1.2% |
+| Age | `boost` |
+|:----|:--------|
+| Today | 0.2 |
+| 90 days | 0.1 |
+| 180 days | 0.05 |
+| 1 year | about 0.012 |
 
-It boosts `rrf_score` when present (hybrid), otherwise `similarity_score`, then re-sorts by that score.
+It applies the boost to whichever score sets the final order, then re-sorts by it. The pre-boost value is kept as `original_<score name>`, and the boost itself as `time_boost`.
+
+| Results carry | Boosted score | Rule | Effect of today's boost |
+|:--------------|:--------------|:-----|:------------------------|
+| `cross_encoder_score` (reranked) | `cross_encoder_score` | Add `boost` | +0.2 on the logit; odds of relevance × about 1.22, for negative scores too |
+| `rrf_score` (hybrid, not reranked) | `rrf_score` | Multiply by `1 + boost` | +20% |
+| `similarity_score` only | `similarity_score` | Multiply by `1 + boost` | +20% |
+
+The cross-encoder score is added to, not multiplied, because it is a signed logit: multiplying a negative score by 1.2 would push a recent note down.
 
 ### Final order
 
-Time boost runs after the reranker and re-sorts by the boosted first-stage score. The cross-encoder therefore decides which `limit` notes are returned, but not their order. In a search for "learning for its own sake", the note with the second-highest cross-encoder score (0.44) came back eighth, behind notes scored near −11. Ranking by cross-encoder score, with time boost applied to it, is a candidate for the first measured change in [SEARCH-QUALITY-PLAN.md](SEARCH-QUALITY-PLAN.md).
+The final order is the boosted score above: cross-encoder score plus recency when reranking (the default), boosted RRF or similarity otherwise. Recency moves a note past another only when their scores are within 0.2, so it breaks near-ties without overriding the cross-encoder. Because the limit is applied after time boost, a recent note just outside the top `limit` can move into it.
+
+Until 2026-11-28, time boost re-sorted reranked results by boosted similarity, so the cross-encoder chose which notes were returned but not their order.
 
 ## Chunking
 
@@ -166,7 +179,7 @@ rags to riches  [semantic, 10 results  top=-10.659]
    2. -11.040  L/Sandberg's wealth cycle.md
 ```
 
-Because of the final-order issue above, a listed rank and the cross-encoder score beside it can disagree.
+With reranking on, the listed order matches the listed cross-encoder scores, which include the time boost.
 
 ## Debugging a search
 

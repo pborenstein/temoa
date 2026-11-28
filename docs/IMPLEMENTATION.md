@@ -71,7 +71,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] SEARCH-MECHANISMS.md: cross-encoder score explanation + log reading guide
 - [x] Repo cleanup: v1 chronicles archived, tracking reframed — Entry 102, DEC-103
 - [x] Synthesis extraction: engine folded into `src/temoa/engine/`, vendored dir deleted — Entry 103, DEC-104
-- [x] Fix `temoa archaeology` (nonexistent `top_k` arg, wrong response schema in CLI display)
+- [x] Fix `temoa archaeology` (nonexistent `top_k` arg, wrong response schema in CLI display); command removed 2026-11-28
 - [x] Release v2.1.0; launchd service restarted on new code
 
 ### Open
@@ -82,8 +82,9 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [ ] Review harvested candidates into judgments
 - [x] Search-quality Phase 1: `caller`, `session`, `served_by` columns (migration), log id printed and in `--json`, `--session`, `temoa log --session` — Entry 110
 - [x] MODERNIZATION step 7: UI leftovers removed, user docs rewritten, `docs/CLI.md` — Entry 111
-- [ ] Rank by cross-encoder score: time boost re-sorts by first-stage score after reranking (SEARCH-MECHANISMS "Final order")
-- [ ] Decide: exclude daily notes by default? (skill says they are; they are not)
+- [x] Rank by cross-encoder score: time boost adds to the cross-encoder logit; limit applied last — Entry 112
+- [x] Daily notes: included by default, documented; skill corrected (tlatecpana `29b9d8a`)
+- [x] Remove `temoa archaeology` — Entry 112
 - [ ] Search-quality Phase 2: `judgments` table + `temoa judge <id>`
 - [ ] Known-miss list: queries where temoa returned nothing but the answer was in the vault — collect as regression set (plan Phases 1–2)
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)

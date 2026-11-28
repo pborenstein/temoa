@@ -21,6 +21,6 @@ Runs the Temoa server as a per-user launchd agent, so it is up whenever the mach
 | Starts | At login (`RunAtLoad`), and again whenever it exits (`KeepAlive`) |
 | Logs | `~/Library/Logs/temoa.log`, `~/Library/Logs/temoa.error.log` |
 
-The command-line host and port override `server.host` and `server.port` in the config. To serve only this machine, change `0.0.0.0` to `127.0.0.1` in the template and run `./install.sh` again.
+The command-line host and port override `server.host` and `server.port` in the config. `0.0.0.0` makes the server reachable from the local network and Tailscale as well as this machine.
 
 `./install.sh` is safe to rerun: it unloads any existing service before loading the new plist.

@@ -392,3 +392,20 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none
 
 **Files**: `29f8791`, see commit
+
+## Entry 112: Ranking Fix; Archaeology Removed; Server Stays on the Network (2026-11-28)
+
+**What**: Fixed the final-order bug found in Entry 111, removed `temoa archaeology`, documented daily notes as included and the server as reachable over LAN and Tailscale.
+
+**Why**: Philip's calls on the open questions from Entry 111.
+
+**How**:
+- Time boost adds `boost` (at most 0.2) to `cross_encoder_score` when present; the cross-encoder score is a signed logit, so multiplying would push negative scores down. Raw value kept in `original_cross_encoder_score`. Without reranking, the multiplicative boost on RRF or similarity stays
+- `RerankStage` no longer truncates; `LimitStage` always runs last, so recency can lift a borderline note into the results. Reranker scores `max(100, limit)` candidates (`-n` above 100 used to cap at 100)
+- Live: "learning for its own sake" now ranks the 0.44 note second (was eighth)
+- Archaeology: CLI command, `SynthesisClient.archaeology()`, `engine/temporal_archaeology.py` removed; no dependency was exclusive to it. `KNOWLEDGE-ARCHAEOLOGY.md` stays (it names the resurfacing idea)
+- Server keeps `0.0.0.0`; docs no longer recommend `127.0.0.1`. temoa-search skill corrected on daily notes (tlatecpana `29b9d8a`)
+
+**Decisions**: none
+
+**Files**: `8256bd2`, see commit

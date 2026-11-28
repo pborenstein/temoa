@@ -32,7 +32,7 @@ Temoa reads the first config it finds: `$TEMOA_CONFIG_PATH`, `~/.config/temoa/co
   "vault_path": "~/Obsidian/amoxtli",
   "index_path": null,
   "default_model": "all-mpnet-base-v2",
-  "server": {"host": "127.0.0.1", "port": 8080},
+  "server": {"host": "0.0.0.0", "port": 8080},
   "search": {"default_limit": 10, "hybrid_enabled": false}
 }
 ```
@@ -60,7 +60,7 @@ Temoa reads the first config it finds: `$TEMOA_CONFIG_PATH`, `~/.config/temoa/co
 | `rate_limits.reindex_per_hour` | 5 | Per client address, for `POST /reindex` |
 | `search.max_limit`, `search.timeout` | none | Shown by `temoa config`; nothing enforces them |
 
-`server.host` of `127.0.0.1` keeps the unauthenticated server off the local network. The launchd template passes `--host 0.0.0.0` on its own command line, which overrides the config; edit `launchd/temoa.plist.template` to change it.
+The server listens on `0.0.0.0` so other machines on the local network and on Tailscale can reach it, for example `curl http://<tailscale-name>:8080/search?q=...`. It has no authentication, so it relies on the network to keep strangers out. The launchd template passes `--host 0.0.0.0` on its own command line, which overrides `server.host` in the config.
 
 ## Build the index
 

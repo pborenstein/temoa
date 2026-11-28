@@ -1,6 +1,6 @@
 """
-Embedding engine for temoa — semantic embeddings, model registry, and
-temporal archaeology. Extracted from the standalone Synthesis project.
+Embedding engine for temoa — semantic embeddings, model registry, vault
+reader, chunking, vector store. Extracted from the standalone Synthesis project.
 
 Importing this package loads sentence_transformers (slow); import it
 lazily from code paths that may not need the model (e.g. CLI startup).
@@ -10,7 +10,6 @@ from .vault_reader import VaultReader, VaultContent
 from .store import EmbeddingStore
 from .pipeline import EmbeddingPipeline
 from .models import ModelRegistry
-from .temporal_archaeology import TemporalArchaeologist
 
 __all__ = [
     "EmbeddingEngine",
@@ -19,5 +18,4 @@ __all__ = [
     "EmbeddingStore",
     "EmbeddingPipeline",
     "ModelRegistry",
-    "TemporalArchaeologist",
 ]

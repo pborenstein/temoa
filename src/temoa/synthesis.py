@@ -251,11 +251,10 @@ class SynthesisClient:
         # Lazy import: loading the engine package pulls in sentence_transformers,
         # which is slow — keep it out of module import time
         try:
-            from .engine import EmbeddingPipeline, ModelRegistry, TemporalArchaeologist
+            from .engine import EmbeddingPipeline, ModelRegistry
 
             self.EmbeddingPipeline = EmbeddingPipeline
             self.ModelRegistry = ModelRegistry
-            self.TemporalArchaeologist = TemporalArchaeologist
         except ImportError as e:
             raise SynthesisError(f"Could not import embedding engine: {e}")
 
@@ -283,18 +282,6 @@ class SynthesisClient:
             # Unexpected error - log with traceback and re-raise
             logger.error(f"Unexpected error initializing pipeline: {e}", exc_info=True)
             raise SynthesisError(f"Failed to initialize Synthesis pipeline: {e}")
-
-        # Initialize temporal archaeologist (for archaeology queries)
-        try:
-            self.archaeologist = self.TemporalArchaeologist(
-                vault_root=self.vault_path,
-                embeddings_dir=self.storage_dir,
-                model_name=model
-            )
-            logger.debug("Temporal archaeologist initialized")
-        except Exception as e:
-            logger.warning(f"Could not initialize temporal archaeologist: {e}")
-            self.archaeologist = None
 
         # Initialize BM25 index (for hybrid search)
         try:
@@ -714,82 +701,6 @@ class SynthesisClient:
         except Exception as e:
             logger.error(f"Hybrid search failed: {e}", exc_info=True)
             raise SynthesisError(f"Hybrid search failed: {e}")
-
-    def archaeology(
-        self,
-        query: str,
-        threshold: float = 0.2,
-        exclude_daily: bool = False
-    ) -> Dict[str, Any]:
-        """
-        Perform temporal archaeology analysis.
-
-        Analyzes when interest in a topic peaked across time by examining
-        document similarity scores and temporal patterns.
-
-        Args:
-            query: Topic to analyze
-            threshold: Similarity threshold (0.0-1.0, default: 0.2)
-            exclude_daily: If True, filter out daily notes (default: False)
-
-        Returns:
-            Dict with temporal analysis data:
-            {
-                "query": str,
-                "threshold": float,
-                "entries": [...],
-                "intensity_by_month": {...},
-                "activity_by_month": {...},
-                "peak_periods": [...],
-                "dormant_periods": [...],
-                "model": str
-            }
-
-        Raises:
-            SynthesisError: If archaeology fails or not available
-        """
-        if self.archaeologist is None:
-            raise SynthesisError(
-                "Temporal archaeology not available. "
-                "Check that Synthesis temporal_archaeology module is present."
-            )
-
-        try:
-            logger.debug(f"Archaeology: query='{query}', threshold={threshold}, exclude_daily={exclude_daily}")
-
-            # Call the correct method: trace_interest (not analyze_topic)
-            timeline = self.archaeologist.trace_interest(
-                query=query,
-                threshold=threshold,
-                exclude_daily=exclude_daily
-            )
-
-            # Convert NamedTuple to dict for JSON serialization
-            response = {
-                "query": timeline.query,
-                "threshold": threshold,
-                "entries": [
-                    {
-                        "date": entry[0].isoformat(),
-                        "content": entry[1],
-                        "similarity_score": entry[2]
-                    }
-                    for entry in timeline.entries
-                ],
-                "intensity_by_month": timeline.intensity_by_month,
-                "activity_by_month": timeline.activity_by_month,
-                "peak_periods": [
-                    {"month": month, "intensity": intensity}
-                    for month, intensity in timeline.peak_periods
-                ],
-                "dormant_periods": timeline.dormant_periods,
-                "model": self.model_name
-            }
-            return serialize_datetime_values(response)
-
-        except Exception as e:
-            logger.error(f"Archaeology failed: {e}", exc_info=True)
-            raise SynthesisError(f"Archaeology failed: {e}")
 
     def get_stats(self) -> Dict[str, Any]:
         """

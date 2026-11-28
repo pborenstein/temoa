@@ -12,7 +12,6 @@
 | `temoa index` | Rebuild the whole index (first run, model change) |
 | `temoa server` | Run the warm server (normally launchd runs it) |
 | `temoa stats` | Show index statistics |
-| `temoa archaeology TOPIC` | Show when a topic appears in the vault over time |
 | `temoa config` | Show the loaded configuration |
 | `temoa vaults` | List configured vaults and their models |
 
@@ -31,7 +30,7 @@ temoa search "query" [OPTIONS]
 | `-n`, `--limit N` | 10 | Return at most N results |
 | `-s`, `--min-score F` | 0.3 | Drop semantic results below similarity F. Ignored in hybrid and BM25 modes |
 | `--rerank` / `--no-rerank` | rerank | Reorder with the cross-encoder |
-| `--time-boost` / `--no-time-boost` | boost | Raise recent notes slightly (90-day half-life, at most +20%) |
+| `--time-boost` / `--no-time-boost` | boost | Nudge recent notes up: at most +0.2 on the cross-encoder score, or +20% without reranking; halves every 90 days |
 | `--expand` / `--no-expand` | no expand | Add TF-IDF terms to queries under three words |
 
 ### Search mode
@@ -111,7 +110,7 @@ Each result carries:
 | `similarity_score` | Cosine similarity of query and note (semantic, hybrid) |
 | `bm25_score` | Keyword score (hybrid, BM25) |
 | `rrf_score` | Fused rank score (hybrid) |
-| `cross_encoder_score` | Reranker score (when reranking) |
+| `cross_encoder_score` | Reranker score plus time boost; sets the order when reranking. Raw score in `original_cross_encoder_score` |
 | `time_boost` | Recency boost applied |
 | `obsidian_uri` | `obsidian://` link that opens the note |
 

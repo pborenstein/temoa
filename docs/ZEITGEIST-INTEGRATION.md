@@ -32,7 +32,7 @@ This means a zeitgeist snapshot is **high-density signal** for semantic search. 
 
 **Snapshots as first-class indexed documents.** The `clauding/zeitgeist/` directory already lives in the vault. Temoa probably already indexes it, but the snapshots may be getting chunked in ways that lose their connective structure. Worth checking whether snapshot content surfaces well in searches for themes that only appear in the synthesis sections (Connections, Cluster characterizations) rather than in individual note titles.
 
-**The `/archaeology` endpoint already does something adjacent.** `GET /archaeology?q=<topic>` shows when the user was interested in a topic over time. Zeitgeist snapshots could feed this more richly — instead of just "these notes from that period match," it could return the cluster characterization from the snapshot for that period.
+Temoa once had a `temoa archaeology` command that showed when a topic appeared over time; it was removed on 2026-11-28. Zeitgeist snapshots would answer that question better, with the cluster characterization for each period rather than a list of matching notes.
 
 **Snapshot as cold-resume context.** The snapshots are explicitly designed so a new AI session can read one and get up to speed on a period without re-deriving everything. This is essentially the same problem as Temoa's search: surfacing the right context quickly. A "what was I thinking about in May 2025" query should probably return the snapshot summary before it returns 15 individual notes.
 

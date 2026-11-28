@@ -36,7 +36,7 @@
 
 - **Vault format agnostic**: optimized for Obsidian markdown/frontmatter, must also work with plain text files
 - **Index location**: stored in `.temoa/` within vault (configurable); should NOT sync via Obsidian Sync
-- **Network**: server on this machine only, single user, no auth; the CLI is the only client
+- **Network**: server listens on `0.0.0.0`, reachable over the local network and Tailscale; single user, no auth; the local CLI is the main client
 - **Restart the server after any `.py` change** (`launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`), or every search falls back to the slow local path
 - **Configuration over convention**: all paths/locations in `config.json`
 
@@ -57,7 +57,7 @@ temoa/
 │   ├── TESTING.md        # Test baseline, known failures
 │   └── DEPLOYMENT.md     # Launchd service setup
 ├── src/temoa/            # Temoa source code
-│   ├── cli.py            # Click CLI — 9 commands
+│   ├── cli.py            # Click CLI — 8 commands
 │   ├── server_client.py  # CLI side of the warm server; fallback rules
 │   ├── fingerprint.py    # Code fingerprint shared by CLI and server
 │   ├── server.py         # FastAPI app, endpoints, lifespan
@@ -65,7 +65,7 @@ temoa/
 │   ├── pipeline.py       # Composable post-retrieval pipeline
 │   ├── server_filters.py # Filter functions (type, tag, property, path, file)
 │   ├── synthesis.py      # SynthesisClient wrapper, hybrid search
-│   ├── engine/           # Embedding engine (pipeline, models, store, chunking, archaeology)
+│   ├── engine/           # Embedding engine (pipeline, models, store, chunking)
 │   ├── bm25_index.py     # BM25 keyword index
 │   ├── reranker.py       # Cross-encoder re-ranking
 │   ├── query_expansion.py # TF-IDF query expansion
@@ -87,7 +87,7 @@ temoa/
 ## Critical Context: Embedding Engine
 
 **Location**: `src/temoa/engine/` — extracted from the standalone Synthesis project (2026-07), now a regular temoa package
-**Role**: Sentence-transformer embeddings, model registry, vault reader, chunking, temporal archaeology. `SynthesisClient` (synthesis.py) wraps it and keeps the model in memory.
+**Role**: Sentence-transformer embeddings, model registry, vault reader, chunking. `SynthesisClient` (synthesis.py) wraps it and keeps the model in memory.
 
 **Models available** (configured per vault):
 - `all-MiniLM-L6-v2` (384d, fast) — default
@@ -128,9 +128,6 @@ uv run temoa reindex --vault amoxtli
 
 # Full index rebuild
 uv run temoa index --vault amoxtli --force
-
-# Temporal analysis
-uv run temoa archaeology "topic" --vault amoxtli
 
 # Index stats
 uv run temoa stats --vault amoxtli

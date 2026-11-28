@@ -36,7 +36,7 @@ Then write `~/.config/temoa/config.json`:
 {
   "vault_path": "~/Obsidian/myvault",
   "default_model": "all-MiniLM-L6-v2",
-  "server": {"host": "127.0.0.1", "port": 8080},
+  "server": {"host": "0.0.0.0", "port": 8080},
   "search": {"default_limit": 10}
 }
 ```

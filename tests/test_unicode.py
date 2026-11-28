@@ -489,8 +489,8 @@ class TestRealWorldScenarios:
         assert "\uDFFF" not in sanitized["frontmatter"]["tags"][1]
         assert "\uD800" not in sanitized["frontmatter"]["description"]
 
-    def test_archaeology_result_structure(self):
-        """Test sanitization of archaeology endpoint results."""
+    def test_nested_list_result_structure(self):
+        """Test sanitization of results nested in lists of dicts."""
         result = {
             "period": "2024-Q4",
             "activity_score": 0.75,

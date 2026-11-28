@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Final order follows the cross-encoder. Time boost ran after reranking and re-sorted by boosted similarity or RRF, so the cross-encoder chose which results were returned but not their order. Time boost now adds up to 0.2 to the cross-encoder score, and the limit is applied after it ([8256bd2](https://github.com/pborenstein/temoa/commit/8256bd2))
+- With reranking, `--limit` above 100 returned at most 100 results ([8256bd2](https://github.com/pborenstein/temoa/commit/8256bd2))
 - Tag filter crashed on notes whose `tags` is null ([291342b](https://github.com/pborenstein/temoa/commit/291342b))
 - Path filters matched the absolute path, so excluding a pattern that named a folder above the vault dropped every result ([291342b](https://github.com/pborenstein/temoa/commit/291342b))
 - `--prop` never matched list properties such as `author` ([291342b](https://github.com/pborenstein/temoa/commit/291342b))
@@ -36,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- `temoa archaeology` and `engine/temporal_archaeology.py`
 - CORS middleware, used only by the former web UI ([29f8791](https://github.com/pborenstein/temoa/commit/29f8791))
 - Dead config keys `search.default_query_filter`, `server.cors_origins`, `rate_limits.archaeology_per_hour`. Daily notes were never excluded by default in v2 ([29f8791](https://github.com/pborenstein/temoa/commit/29f8791))
 

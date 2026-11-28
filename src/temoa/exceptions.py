@@ -31,7 +31,7 @@ class SearchError(TemoaError):
     """Error during search operation.
 
     Raised when search operations fail. This includes semantic search,
-    BM25 search, hybrid search, and archaeology operations.
+    BM25 search and hybrid search operations.
     """
     pass
 
