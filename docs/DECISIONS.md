@@ -516,3 +516,44 @@ Strip temoa to a pure search engine:
 **See Also**: `docs/MODERNIZATION.md`, Chronicle Entry 107
 
 ---
+
+## DEC-106: CLI Uses the Server Only When It Runs the Same Code (2026-11-28)
+
+**Status**: Accepted (implements DEC-105 step 5)
+
+**Context**:
+- With the CLI asking the warm server first, a server started before a code
+  change would answer with old behavior, and agents could not tell
+- The launchd server runs from the working checkout, so any edit or branch
+  switch can put the CLI and server on different code
+
+**Decision**:
+1. Fingerprint = hash of every `.py` file in the package, computed once per
+   process (`fingerprint.py`). The server reports what it loaded at startup
+2. The CLI sends one `/search` request with `X-Temoa-Fingerprint`. On a
+   mismatch the server answers 409 without searching or logging
+3. A response without `served_by` comes from a server older than this check
+   and is treated as a mismatch
+4. Every failure (refused, timeout, 409, non-200) prints one stderr line and
+   the CLI searches in-process; whichever side ran the search logs it
+5. `--local` and `TEMOA_NO_SERVER=1` skip the server; the test suite sets the
+   variable
+
+**Alternatives considered**:
+- Check `/health` before searching: an extra round trip per search, and
+  `/health` calls `get_stats()`
+- Compare `__version__`: does not change between commits
+- Hash only the search modules: misses changes elsewhere that affect results;
+  hashing everything is simpler and errs toward falling back
+
+**Consequences**:
+- Searches take ~0.5 s when the server is current, ~4.5 s otherwise
+- Any `.py` change makes the server stale until restarted
+  (`launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`); agents see
+  the stderr line meanwhile
+- `served_by` in `--json` lets the search log and Phase 3 eval tell the
+  paths apart
+
+**See Also**: Chronicle Entry 109, DEC-105
+
+---

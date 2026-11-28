@@ -1,8 +1,8 @@
 ---
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
-updated: 2026-11-27
-last_commit: 462c4a1
+updated: 2026-11-28
+last_commit: 9e6c162
 branch: test-log-isolation
 ---
 
@@ -10,18 +10,16 @@ branch: test-log-isolation
 
 ## Current Focus
 
-Making the server a warm cache for the CLI (DEC-105), following
-`docs/MODERNIZATION.md`'s order. Steps 1-2 done: log isolation, CLI tests.
+`temoa search` now goes through the warm server (DEC-105, DEC-106). Next:
+search-quality Phase 1 on top of the server path, then cleanup.
 
 ## Active Tasks
 
-- [x] Test isolation from the search log (Entry 107)
-- [x] DEC-105: server is a warm cache; MODERNIZATION order revised
-- [x] CLI tests, `tests/test_cli.py` (Entry 108)
-- [x] Step 3: `search_core.run_search()` shared by CLI and server; parity tests
-- [x] Step 4: BM25 reloads when its files change (embeddings were never cached)
-- [x] Step 5: CLI uses the server (~0.5 s), falls back locally; fingerprint guard
-- [ ] Step 6: Phase 1 (`caller`, `session`, log id returned by server)
+- [x] MODERNIZATION steps 1-5 (Entries 107-109)
+- [x] CLI flags for tag, prop, file, exclude-path filters
+- [ ] Step 6: Phase 1 `caller`/`session` columns + migration; server returns log id, CLI prints it
+- [ ] Step 7: remove UI leftovers; rewrite README, ARCHITECTURE.md, DEPLOYMENT.md
+- [ ] Step 8: `--type` (and `--tag`/`--prop`) as pre-filters
 - [ ] Review candidates (`scripts/show_candidates.py`) (Philip)
 
 ## Blockers
@@ -30,13 +28,17 @@ None
 
 ## Context
 
-- Staying on branch `test-log-isolation`; not merged or pushed. nahuatl-frontmatter `main` is 1 ahead (unpushed)
-- `test_cli.py` is the parity contract: same tests must pass with and without a server
-- Code that opens the search log must use `search_log_path()`; tests set `TEMOA_SEARCH_LOG`
-- nahuatl-frontmatter `6580f88` fixes empty frontmatter when stderr is replaced; other consumers get it on `uv sync --reinstall-package nahuatl-frontmatter`
-- `--type` still filters after retrieval from `limit * 3` (step 8 makes it a pre-filter)
+- Restart the server after any `.py` change, or the CLI falls back to ~4.5 s:
+  `launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`. It runs this checkout
+- Branch `test-log-isolation`, not merged or pushed. nahuatl-frontmatter and
+  tlatecpana `main` each 1 ahead, unpushed
+- Tests: `TEMOA_SEARCH_LOG` and `TEMOA_NO_SERVER` set in conftest; `test_cli.py`
+  holds parity and server-path tests (`via_server` fixture)
+- Only BM25 is cached in memory; embeddings are read per query (~30 ms)
+- Real log: 505 rows, clean
 
 ## Next Session
 
-Step 6: Phase 1. `caller`/`session` columns with a migration; CLI passes
-them to the server; server returns the log row id and the CLI prints it.
+Step 6: add `caller` and `session` columns to `search_log.py` with a
+migration for the existing table; `SearchOptions`/params carry them; the
+server returns the row id; the CLI prints it (text and `--json`).

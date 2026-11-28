@@ -339,3 +339,21 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-105
 
 **Files**: `a7be5e3`, `caa72e7`; nahuatl-frontmatter `6580f88`
+
+## Entry 109: One Search Path; Filter Flags; Index Reload; CLI Uses the Server (2026-11-28)
+
+**What**: MODERNIZATION steps 3-5, plus CLI flags for the server-only filters. `temoa search` now goes through the warm server: 0.4-0.7 s instead of 4.5 s on amoxtli.
+
+**Why**: DEC-105. Steps 3 and 4 make the server's answers match the CLI's and stay current, so step 5 can route searches to it.
+
+**How**:
+- Step 3: `search_core.run_search()` shared by CLI and server. Drift resolved toward the CLI (over-fetch `limit*3`, expansion seed 5); server's hybrid-to-semantic fallback kept; server gains `bm25_only`; both log the vault name. Parity tests run the same queries through CLI and a `TestClient` server
+- Filter flags: `--tag`, `--exclude-tag`, `--prop K=V`, `--exclude-prop`, `--file`, `--exclude-file`, `--exclude-path`. Fixed: tag filter crashed on null tags; path filters matched the absolute path (a pattern naming a folder above the vault excluded everything); props now match list items
+- Step 4: semantic search already re-read embeddings every query (~30 ms), so only BM25 went stale. `BM25Index` reloads when its pickles' mtime/size change, keeps the old index on a mismatched or mid-write pair, and saves atomically
+- Step 5: one request with a code fingerprint header; 409 on mismatch; fallback with a stderr line; `served_by` in responses; `--local` / `TEMOA_NO_SERVER`. Restarted launchd; the uv-tool `temoa` agents use runs this checkout
+- Live tests left 7 rows in the real log (one double-logged against the pre-fingerprint server); deleted
+- temoa-search skill documents the new flags and the fallback (tlatecpana `7944019`)
+
+**Decisions**: DEC-106
+
+**Files**: `a97d96b`, `291342b`, `462c4a1`, `9e6c162`; tlatecpana `7944019`
