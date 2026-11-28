@@ -279,8 +279,9 @@ class RerankStage:
     """Runs the cross-encoder reranker held in ``ctx.services["reranker"]``.
 
     Skipped when ``ctx.params["rerank"]`` is falsy or when there are no results.
-    The reranker applies ``top_k`` itself, so :class:`LimitStage` skips when
-    rerank is on to avoid double-truncation.
+    Scores and reorders every candidate (at least ``limit`` of them) without
+    truncating: time boost then adjusts the cross-encoder scores, and
+    :class:`LimitStage` truncates last.
     """
 
     name = "rerank"
@@ -292,11 +293,11 @@ class RerankStage:
         reranker = ctx.services.get("reranker")
         if reranker is None:
             return
-        rerank_count = min(100, len(ctx.results))
+        rerank_count = min(len(ctx.results), max(100, ctx.limit))
         ctx.results = reranker.rerank(
             query=ctx.query,
             results=ctx.results,
-            top_k=ctx.limit,
+            top_k=rerank_count,
             rerank_top_n=rerank_count,
         )
 
@@ -320,12 +321,12 @@ class TimeBoostStage:
 
 
 class LimitStage:
-    """Terminal limit. Skipped when the reranker has already applied the limit."""
+    """Terminal limit, after reranking and time boost have set the order."""
 
     name = "limit"
 
     def applies(self, ctx: SearchContext) -> bool:
-        return not bool(ctx.params.get("rerank", True))
+        return True
 
     def run(self, ctx: SearchContext) -> None:
         ctx.results = ctx.results[: ctx.limit]

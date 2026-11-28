@@ -5,6 +5,8 @@ stages with fixture result dicts — no config, vault, index, or model required,
 so they run in any environment.
 """
 
+import pytest
+
 from temoa.pipeline import (
     Pipeline,
     RerankStage,
@@ -149,12 +151,13 @@ class _StubReranker:
         return list(reversed(results))[:top_k]
 
 
-def test_rerank_stage_uses_service_and_applies_limit():
+def test_rerank_stage_reorders_without_truncating():
+    # truncation is LimitStage's job, after time boost
     ctx = SearchContext(query="q", limit=2, params={"rerank": True},
                         services={"reranker": _StubReranker()})
     ctx.results = [{"title": str(i)} for i in range(4)]
     RerankStage().run(ctx)
-    assert [r["title"] for r in ctx.results] == ["3", "2"]
+    assert [r["title"] for r in ctx.results] == ["3", "2", "1", "0"]
 
 
 def test_rerank_stage_skipped_when_param_false():
@@ -209,13 +212,13 @@ def test_time_boost_stage_noop_when_service_missing():
 
 
 # --------------------------------------------------------------------------- #
-# LimitStage — only fires when rerank=False
+# LimitStage — always last, whether or not results were reranked
 # --------------------------------------------------------------------------- #
 
-def test_limit_stage_skipped_when_rerank_true():
+def test_limit_stage_applies_when_rerank_true():
     ctx = SearchContext(query="q", limit=1, params={"rerank": True})
     ctx.results = [{"title": str(i)} for i in range(5)]
-    assert LimitStage().applies(ctx) is False
+    assert LimitStage().applies(ctx) is True
 
 
 def test_limit_stage_fires_when_rerank_false():
@@ -262,3 +265,83 @@ def test_default_pipeline_end_to_end_semantic_no_services():
     default_pipeline().run(ctx)
     # b removed by score, c by status; a + d kept (limit 2 from remaining a, d, e)
     assert [r["title"] for r in ctx.results] == ["a", "d"]
+
+
+# --------------------------------------------------------------------------- #
+# Final order: cross-encoder score with time boost applied (2026-11-28 fix)
+# --------------------------------------------------------------------------- #
+
+class _ScoreTable:
+    """Fake reranker: assigns cross-encoder scores from a table, honoring top_k."""
+    def __init__(self, scores):
+        self.scores = scores
+        self.calls = []
+
+    def rerank(self, query, results, top_k, rerank_top_n):
+        self.calls.append((top_k, rerank_top_n))
+        cands = results[:rerank_top_n]
+        for r in cands:
+            r["cross_encoder_score"] = self.scores[r["relative_path"]]
+        return sorted(cands, key=lambda r: r["cross_encoder_score"], reverse=True)[:top_k]
+
+
+def _vault_with_ages(tmp_path, ages_days):
+    import os
+    import time as _time
+    now = _time.time()
+    for name, days in ages_days.items():
+        f = tmp_path / name
+        f.write_text("x")
+        os.utime(f, (now - days * 86400, now - days * 86400))
+    return tmp_path
+
+
+def _rank(tmp_path, ce_scores, ages, limit, sims=None):
+    from temoa.time_scoring import TimeAwareScorer
+    vault = _vault_with_ages(tmp_path, ages)
+    sims = sims or {p: 0.5 for p in ce_scores}
+    ctx = SearchContext(
+        query="q", vault_path=vault, limit=limit, search_mode="semantic",
+        params={"min_score": 0.0, "rerank": True, "time_boost": True},
+        services={"reranker": _ScoreTable(ce_scores),
+                  "time_scorer": TimeAwareScorer(half_life_days=90, max_boost=0.2)},
+        results=[{"relative_path": p, "similarity_score": sims[p]} for p in ce_scores],
+    )
+    default_pipeline().run(ctx)
+    return ctx
+
+
+def test_final_order_follows_cross_encoder_not_similarity(tmp_path):
+    # similarity says c > b > a; the cross-encoder says a > b > c
+    ce = {"a.md": 4.0, "b.md": 0.4, "c.md": -11.0}
+    sims = {"a.md": 0.40, "b.md": 0.50, "c.md": 0.90}
+    ctx = _rank(tmp_path, ce, {"a.md": 400, "b.md": 400, "c.md": 400}, limit=3, sims=sims)
+    assert [r["relative_path"] for r in ctx.results] == ["a.md", "b.md", "c.md"]
+
+
+def test_time_boost_is_additive_on_cross_encoder_logits(tmp_path):
+    ctx = _rank(tmp_path, {"new.md": -5.0}, {"new.md": 0}, limit=1)
+    r = ctx.results[0]
+    assert r["original_cross_encoder_score"] == -5.0
+    assert r["cross_encoder_score"] == pytest.approx(-5.0 + 0.2, abs=1e-3)  # raised, not lowered
+
+
+def test_time_boost_breaks_near_ties_toward_recent(tmp_path):
+    ce = {"old.md": -10.9, "new.md": -11.0}
+    ctx = _rank(tmp_path, ce, {"old.md": 1000, "new.md": 0}, limit=2)
+    assert [r["relative_path"] for r in ctx.results] == ["new.md", "old.md"]
+
+
+def test_limit_applied_after_time_boost(tmp_path):
+    # new.md is third by cross-encoder but recent enough to pass b.md
+    ce = {"a.md": 2.0, "b.md": -3.05, "new.md": -3.1}
+    ctx = _rank(tmp_path, ce, {"a.md": 1000, "b.md": 1000, "new.md": 0}, limit=2)
+    assert [r["relative_path"] for r in ctx.results] == ["a.md", "new.md"]
+
+
+def test_reranker_scores_at_least_limit_candidates(tmp_path):
+    ce = {f"{i}.md": float(-i) for i in range(150)}
+    ctx = _rank(tmp_path, ce, {p: 1000 for p in ce}, limit=120)
+    assert len(ctx.results) == 120
+    reranker = ctx.services["reranker"]
+    assert reranker.calls == [(120, 120)]  # max(100, limit) of the 150 candidates

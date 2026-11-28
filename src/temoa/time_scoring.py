@@ -40,11 +40,14 @@ class TimeAwareScorer:
     ) -> List[Dict[str, Any]]:
         """Apply time-decay boost to results based on file modification time.
 
-        Formula: boosted_score = score * (1 + boost_factor)
-        where: boost_factor = max_boost * (0.5 ** (days_old / half_life_days))
+        boost = max_boost * (0.5 ** (days_old / half_life_days))
 
-        For hybrid search (RRF scores present), boosts rrf_score.
-        For semantic search, boosts similarity_score.
+        The boosted score is the one that sets the final order:
+        - cross_encoder_score (reranked results): score + boost. The score is
+          a signed logit, so adding keeps the nudge upward for negative scores
+          too; +0.2 multiplies the odds by about 1.22
+        - rrf_score (hybrid, not reranked): score * (1 + boost)
+        - similarity_score (semantic, not reranked): score * (1 + boost)
 
         Args:
             results: Search results with similarity_score or rrf_score field
@@ -56,10 +59,14 @@ class TimeAwareScorer:
         if not self.enabled or not results:
             return results
 
-        # Detect if this is hybrid search (has RRF scores)
-        is_hybrid = any('rrf_score' in r for r in results)
-        score_field = 'rrf_score' if is_hybrid else 'similarity_score'
-        logger.debug(f"Time boost mode: {'hybrid (RRF)' if is_hybrid else 'semantic (similarity)'}")
+        # Boost whichever score sets the final order
+        if any('cross_encoder_score' in r for r in results):
+            score_field, additive = 'cross_encoder_score', True
+        elif any('rrf_score' in r for r in results):
+            score_field, additive = 'rrf_score', False
+        else:
+            score_field, additive = 'similarity_score', False
+        logger.debug(f"Time boost on {score_field} ({'additive' if additive else 'multiplicative'})")
 
         now = datetime.now()
         boosted_count = 0
@@ -94,7 +101,7 @@ class TimeAwareScorer:
 
                 # Apply boost to the appropriate score field
                 original_score = result.get(score_field, 0)
-                boosted_score = original_score * (1 + boost)
+                boosted_score = original_score + boost if additive else original_score * (1 + boost)
 
                 # Store both original and boosted scores for transparency
                 result[f'original_{score_field}'] = original_score
@@ -111,7 +118,7 @@ class TimeAwareScorer:
         if boosted_count > 0:
             logger.debug(f"Applied time boost to {boosted_count}/{len(results)} results")
 
-        # Re-sort by boosted score (RRF for hybrid, similarity for semantic)
+        # Re-sort by the boosted score
         results.sort(key=lambda x: x.get(score_field, 0), reverse=True)
 
         return results
