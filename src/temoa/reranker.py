@@ -103,7 +103,8 @@ class CrossEncoderReranker:
         # Use content if available, otherwise title + path
         pairs = []
         for result in candidates:
-            doc_text = result.get('content') or f"{result.get('title', '')} {result.get('relative_path', '')}"
+            doc_text = (result.get('rerank_text') or result.get('content')
+                        or f"{result.get('title', '')} {result.get('relative_path', '')}")
             pairs.append([query, doc_text])
 
         # Score with cross-encoder

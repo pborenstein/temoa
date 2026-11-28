@@ -56,6 +56,7 @@ class SearchOptions:
     harness: bool = False
     pipeline_debug: bool = False
     candidate_pool: Optional[int] = None  # overrides search.candidate_pool (temoa eval)
+    rerank_text: Optional[str] = None     # "title" or "content"; overrides search.rerank_text
 
 
 @dataclass
@@ -213,6 +214,9 @@ def run_search(
         params={
             "min_score": options.min_score,
             "rerank": options.rerank,
+            "rerank_text": options.rerank_text
+                or config._config.get("search", {}).get("rerank_text", "title"),
+            "rerank_text_chars": config._config.get("search", {}).get("rerank_text_chars"),
             "time_boost": options.time_boost,
             "pipeline_debug": options.pipeline_debug,
             "include_types": options.include_types,

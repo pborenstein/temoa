@@ -345,3 +345,46 @@ def test_reranker_scores_at_least_limit_candidates(tmp_path):
     assert len(ctx.results) == 120
     reranker = ctx.services["reranker"]
     assert reranker.calls == [(120, 120)]  # max(100, limit) of the 150 candidates
+
+
+# --------------------------------------------------------------------------- #
+# Rerank text: what the cross-encoder reads
+# --------------------------------------------------------------------------- #
+
+def test_note_text_for_rerank_reads_the_note(tmp_path):
+    from temoa.pipeline import note_text_for_rerank
+    (tmp_path / "n.md").write_text("---\ntype: note\ndescription: d\n---\n\nThe body text.\n")
+    r = {"relative_path": "n.md", "title": "T", "description": "Short summary"}
+    assert note_text_for_rerank(r, tmp_path) == "T. Short summary. The body text."
+
+
+def test_note_text_for_rerank_truncates_and_survives_missing_file(tmp_path):
+    from temoa.pipeline import note_text_for_rerank
+    (tmp_path / "long.md").write_text("x" * 5000)
+    assert len(note_text_for_rerank({"relative_path": "long.md", "title": "T"}, tmp_path, 300)) == 300
+    assert note_text_for_rerank({"relative_path": "gone.md", "title": "T", "description": "D"}, tmp_path) == "T. D"
+
+
+class _TextRecorder:
+    def __init__(self):
+        self.texts = []
+
+    def rerank(self, query, results, top_k, rerank_top_n):
+        for r in results:
+            self.texts.append(r.get("rerank_text"))
+            r["cross_encoder_score"] = 0.0
+        return results[:top_k]
+
+
+@pytest.mark.parametrize("mode,expect_text", [("title", False), ("content", True)])
+def test_rerank_stage_sets_text_only_in_content_mode(tmp_path, mode, expect_text):
+    (tmp_path / "a.md").write_text("Body of a.")
+    rec = _TextRecorder()
+    ctx = SearchContext(query="q", vault_path=tmp_path, limit=5,
+                        params={"rerank": True, "rerank_text": mode, "rerank_text_chars": 100},
+                        services={"reranker": rec},
+                        results=[{"relative_path": "a.md", "title": "A"}])
+    RerankStage().run(ctx)
+    assert (rec.texts[0] is not None) is expect_text
+    if expect_text:
+        assert rec.texts[0] == "A. Body of a."

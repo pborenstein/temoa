@@ -25,9 +25,12 @@ class EvalConfig:
     pool: Optional[int] = None        # candidate pool override; None = config
     rerank: bool = True
     time_boost: bool = True
+    rerank_text: Optional[str] = None  # None = config
 
     def label(self) -> str:
         parts = [self.mode, f"pool={self.pool if self.pool is not None else 'config'}"]
+        if self.rerank_text:
+            parts.append(f"rerank-text={self.rerank_text}")
         if not self.rerank:
             parts.append("no-rerank")
         if not self.time_boost:

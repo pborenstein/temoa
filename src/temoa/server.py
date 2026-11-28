@@ -270,7 +270,7 @@ async def reindex(
     request: Request,
     vault: Optional[str] = Query(default=None),
     force: bool = Query(default=True),
-    enable_chunking: bool = Query(default=False),
+    enable_chunking: Optional[bool] = Query(default=None, description="Default: index.enable_chunking in config"),
     chunk_size: int = Query(default=2000),
     chunk_overlap: int = Query(default=400),
     chunk_threshold: int = Query(default=4000),
@@ -278,6 +278,8 @@ async def reindex(
     config: Config = request.app.state.config
     client_cache: ClientCache = request.app.state.client_cache
     _check_rate_limit(request, "reindex", config)
+    if enable_chunking is None:
+        enable_chunking = bool(config._config.get("index", {}).get("enable_chunking", False))
 
     try:
         synthesis, vault_path, vault_name = _get_client(request, vault)

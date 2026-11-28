@@ -351,7 +351,7 @@ def stats(output_json, vault):
 @click.option('--vault', default=None, type=click.Path(exists=True), help='Vault path (default: from config)')
 @click.option('--force', is_flag=True, help='Force overwrite if storage mismatch (DANGER)')
 @click.option('--model', '-m', default=None, help='Embedding model to use (default: from config)')
-@click.option('--enable-chunking', is_flag=True, help='Enable adaptive chunking for large files')
+@click.option('--enable-chunking/--no-chunking', default=None, help='Chunk large files (default: index.enable_chunking in config, else off)')
 @click.option('--chunk-size', default=2000, type=int, help='Target chunk size in characters (default: 2000)')
 @click.option('--chunk-overlap', default=400, type=int, help='Overlapping characters between chunks (default: 400)')
 @click.option('--chunk-threshold', default=4000, type=int, help='Minimum file size before chunking (default: 4000)')
@@ -362,6 +362,8 @@ def index(vault, force, model, enable_chunking, chunk_size, chunk_overlap, chunk
     from .storage import derive_storage_dir, validate_storage_safe
 
     config = Config()
+    if enable_chunking is None:
+        enable_chunking = bool(config._config.get("index", {}).get("enable_chunking", False))
 
     if vault:
         vault_path = Path(vault)
@@ -421,7 +423,7 @@ def index(vault, force, model, enable_chunking, chunk_size, chunk_overlap, chunk
 @click.option('--vault', default=None, type=click.Path(exists=True), help='Vault path (default: from config)')
 @click.option('--force', is_flag=True, help='Force overwrite if storage mismatch (DANGER)')
 @click.option('--model', '-m', default=None, help='Embedding model to use (default: from config)')
-@click.option('--enable-chunking', is_flag=True, help='Enable adaptive chunking for large files')
+@click.option('--enable-chunking/--no-chunking', default=None, help='Chunk large files (default: index.enable_chunking in config, else off)')
 @click.option('--chunk-size', default=2000, type=int, help='Target chunk size in characters (default: 2000)')
 @click.option('--chunk-overlap', default=400, type=int, help='Overlapping characters between chunks (default: 400)')
 @click.option('--chunk-threshold', default=4000, type=int, help='Minimum file size before chunking (default: 4000)')
@@ -433,6 +435,8 @@ def reindex(vault, force, model, enable_chunking, chunk_size, chunk_overlap, chu
     from .storage import derive_storage_dir, validate_storage_safe
 
     config = Config()
+    if enable_chunking is None:
+        enable_chunking = bool(config._config.get("index", {}).get("enable_chunking", False))
 
     if vault:
         vault_path = Path(vault)
@@ -683,12 +687,14 @@ def judge(search_id, used, irrelevant, missed, found_by, judge_name, session, va
 @click.option("--pool", "pools", multiple=True, type=int,
               help="Candidate pool to test; repeat to compare (0 = limit x 3 alone). Default: from config")
 @click.option("--rerank/--no-rerank", default=True, help="Cross-encoder reranking (default: on)")
+@click.option("--rerank-text", "rerank_texts", multiple=True, type=click.Choice(["title", "content"]),
+              help="What the cross-encoder reads; repeat to compare. Default: from config")
 @click.option("--time-boost/--no-time-boost", "time_boost", default=True, help="Recency boost (default: on)")
 @click.option("--judge", "judges", multiple=True, help="Use only this judge's verdicts (agent, harvest, philip); repeatable")
 @click.option("--detail", is_flag=True, help="Show the rank of every relevant path, per search")
 @click.option("--vault", default=None, type=click.Path(exists=True), help="Vault path (default: from config)")
 @click.option("--json", "output_json", is_flag=True, help="Output as JSON")
-def eval_cmd(mode, pools, rerank, time_boost, judges, detail, vault, output_json):
+def eval_cmd(mode, pools, rerank, rerank_texts, time_boost, judges, detail, vault, output_json):
     """Replay judged searches and score how Temoa ranks the relevant notes.
 
     Each judged search's query runs again against the current index, once
@@ -742,8 +748,8 @@ def eval_cmd(mode, pools, rerank, time_boost, judges, detail, vault, output_json
         raise click.ClickException("no judged searches; record some with temoa judge")
 
     modes = ["semantic", "hybrid"] if mode == "both" else [mode]
-    configs = [EvalConfig(mode=m, pool=p, rerank=rerank, time_boost=time_boost)
-               for m in modes for p in (pools or [None])]
+    configs = [EvalConfig(mode=m, pool=p, rerank=rerank, time_boost=time_boost, rerank_text=t)
+               for m in modes for p in (pools or [None]) for t in (rerank_texts or [None])]
 
     if not output_json:
         click.echo(f"Replaying {len(judged)} judged searches x {len(configs)} configuration(s)...", err=True)
@@ -755,7 +761,8 @@ def eval_cmd(mode, pools, rerank, time_boost, judges, detail, vault, output_json
         cs = ConfigScore(cfg)
         for s in judged:
             options = SearchOptions(limit=K, hybrid=cfg.mode == "hybrid", rerank=cfg.rerank,
-                                    time_boost=cfg.time_boost, candidate_pool=cfg.pool)
+                                    time_boost=cfg.time_boost, candidate_pool=cfg.pool,
+                                    rerank_text=cfg.rerank_text)
             outcome = run_search(client, s["query"], options, config=config,
                                  vault_path=vault_path, vault_name=vault_name, services=services)
             returned = [r.get("relative_path") for r in outcome.results]

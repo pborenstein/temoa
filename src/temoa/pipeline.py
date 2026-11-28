@@ -275,6 +275,34 @@ class QueryFilterStage:
         ctx.results = results
 
 
+RERANK_TEXT_CHARS = 1000  # eval 2026-11-28: 1000 keeps nearly all of 2000's gain
+
+
+def note_text_for_rerank(result: dict, vault_path, max_chars: int = RERANK_TEXT_CHARS) -> str:
+    """Title, description and the start of the body, for the cross-encoder.
+
+    Search results carry no note text (only BM25 hits do), so without this the
+    cross-encoder scores title and path alone. Reads the note from disk; falls
+    back to title and description if the file can't be read.
+    """
+    from pathlib import Path
+    title = str(result.get("title") or "")
+    description = str(result.get("description") or "")
+    body = ""
+    try:
+        f = Path(vault_path) / result.get("relative_path", "")
+        if f.is_file():
+            from nahuatl_frontmatter import parse_content
+            _, body = parse_content(f.read_text(encoding="utf-8", errors="ignore"))
+            start = result.get("chunk_start") if result.get("is_chunk") else None
+            if start:
+                body = body[max(0, int(start)):]
+    except Exception:
+        body = ""
+    text = ". ".join(part for part in (title, description, body.strip()) if part)
+    return text[:max_chars]
+
+
 class RerankStage:
     """Runs the cross-encoder reranker held in ``ctx.services["reranker"]``.
 
@@ -294,6 +322,10 @@ class RerankStage:
         if reranker is None:
             return
         rerank_count = min(len(ctx.results), max(100, ctx.limit))
+        if ctx.params.get("rerank_text") == "content" and ctx.vault_path is not None:
+            max_chars = int(ctx.params.get("rerank_text_chars") or RERANK_TEXT_CHARS)
+            for r in ctx.results[:rerank_count]:
+                r["rerank_text"] = note_text_for_rerank(r, ctx.vault_path, max_chars)
         ctx.results = reranker.rerank(
             query=ctx.query,
             results=ctx.results,

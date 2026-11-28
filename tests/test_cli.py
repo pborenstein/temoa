@@ -659,3 +659,33 @@ def test_eval_without_judgments(vault):
     result = CliRunner().invoke(main, ["eval", "--judge", "nobody"])
     assert result.exit_code == 1
     assert "no judged searches" in result.output
+
+
+def test_reindex_chunking_follows_config(tmp_path, monkeypatch):
+    """index.enable_chunking in the config turns chunking on when no flag is given."""
+    seen = {}
+
+    class FakeClient:
+        def __init__(self, **kw):
+            pass
+
+        def reindex(self, **kw):
+            seen.update(kw)
+            return {"status": "success", "files_indexed": 0, "files_new": 0,
+                    "files_modified": 0, "files_deleted": 0, "model": "m"}
+
+    vault = tmp_path / "v"
+    vault.mkdir()
+    cfg = tmp_path / "c.json"
+    cfg.write_text(json.dumps({"vault_path": str(vault), "index_path": None, "default_model": "all-MiniLM-L6-v2",
+                               "index": {"enable_chunking": True},
+                               "search": {"default_limit": 10}, "server": {"host": "127.0.0.1", "port": 8080}}))
+    monkeypatch.setenv("TEMOA_CONFIG_PATH", str(cfg))
+    monkeypatch.setattr("temoa.synthesis.SynthesisClient", FakeClient)
+    import temoa.storage as storage
+    monkeypatch.setattr(storage, "validate_storage_safe", lambda *a, **k: None)
+    CliRunner().invoke(main, ["reindex"])
+    assert seen.get("enable_chunking") is True
+    seen.clear()
+    CliRunner().invoke(main, ["reindex", "--no-chunking"])
+    assert seen.get("enable_chunking") is False
