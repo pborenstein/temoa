@@ -145,3 +145,26 @@ def test_filtered_output_parses_loose(tmp_path, vault):
     assert rows[0]["parse"] == "loose"
     assert [c["path"] for c in rows[0]["candidates"]] == [
         "Reference/Josiah seal.md", "L/unrelated.md"]
+
+
+def test_text_header_with_search_id():
+    text = ("\nSearch results for: torah lishmah (semantic) [search 628]\n\n"
+            "1. Torah lishmah\n   L/Formulations/Torah lishmah.md\n   Similarity: 0.788\n")
+    sections, _ = harvest.parse_text_output(text)
+    assert sections == [("torah lishmah", "semantic", ["L/Formulations/Torah lishmah.md"], 628)]
+
+
+def test_text_header_without_search_id():
+    sections, _ = harvest.parse_text_output("Search results for: q (hybrid)\n\nNo results found.\n")
+    assert sections == [("q", "hybrid", [], None)]
+
+
+def test_json_log_id():
+    text = json.dumps({"query": "q", "search_mode": "semantic", "log_id": 641,
+                       "results": [{"relative_path": "L/a.md"}]}, indent=2)
+    assert harvest.parse_json_output(text) == [("q", "semantic", ["L/a.md"], 641)]
+
+
+def test_new_filter_options_are_not_the_query():
+    cmd = 'temoa search --path L/Formulations/ --tag recipes --prop author=x "real query" --json'
+    assert harvest.command_queries(cmd)[0][0] == "real query"

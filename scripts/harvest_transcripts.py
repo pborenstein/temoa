@@ -40,7 +40,9 @@ PERSISTED_RE = re.compile(r"Full output saved to: (\S.*?\.txt)")
 WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)")
 SEARCHY_RE = re.compile(r"(^|[\s|;&(])(grep|rg|ag|find|fd|ls)\s")
 VALUE_OPTS = {"--limit", "-n", "--min-score", "-s", "--type", "-t",
-              "--exclude-type", "-x", "--vault"}
+              "--exclude-type", "-x", "--vault", "--path", "-p", "--exclude-path",
+              "--file", "--exclude-file", "--tag", "--exclude-tag", "--prop",
+              "--exclude-prop", "--session"}
 STOP_TOKENS = {"|", "||", ";", "&&", "&", ">", ">>", "<", "2>", ">&", "(", ")"}
 
 
@@ -159,13 +161,16 @@ def command_queries(command):
 
 
 def parse_text_output(text):
-    """Text-mode sections: [(query, mode, [paths])], plus leftover output."""
+    """Text-mode sections: [(query, mode, [paths], log_id)], plus leftover output."""
     sections, leftover = [], []
     parts = text.split(HEADER)
     leftover.append(parts[0])
     for part in parts[1:]:
         header, _, body = part.partition("\n")
-        mode = None
+        mode, log_id = None, None
+        # Since 2026-11-28 the header ends with the search log id: "[search 628]"
+        if (m := re.match(r"(.*) \[search (\d+)\]$", header)):
+            header, log_id = m.group(1), int(m.group(2))
         if (m := re.match(r"(.*) \((\w+)\)$", header)):
             header, mode = m.group(1), m.group(2)
         # The result block ends at the first unindented line that isn't "N. title"
@@ -179,12 +184,12 @@ def parse_text_output(text):
         block = "\n".join(lines[:end])
         leftover.append("\n".join(lines[end:]))
         paths = [p for _, p in RESULT_RE.findall(block)]
-        sections.append((header.strip(), mode, paths))
+        sections.append((header.strip(), mode, paths, log_id))
     return sections, "\n".join(leftover)
 
 
 def parse_json_output(text):
-    """JSON-mode output: [(query, mode, [paths])], tolerant of truncation."""
+    """JSON-mode output: [(query, mode, [paths], log_id)], tolerant of truncation."""
     decoder = json.JSONDecoder()
     sections = []
     for m in re.finditer(r"^\{", text, re.MULTILINE):
@@ -194,10 +199,11 @@ def parse_json_output(text):
             continue
         if isinstance(obj, dict) and "results" in obj:
             sections.append((obj.get("query"), obj.get("search_mode"),
-                             [r.get("relative_path") for r in obj["results"]]))
+                             [r.get("relative_path") for r in obj["results"]],
+                             obj.get("log_id")))
     if not sections and '"relative_path"' in text:
         paths = [json.loads(s) for s in RELPATH_RE.findall(text)]
-        sections.append((None, None, paths))
+        sections.append((None, None, paths, None))
     return sections
 
 
@@ -221,7 +227,7 @@ def harvest_transcript(path, vault, window):
             parse = "loose"
             paths = [p for _, p in RESULT_RE.findall(text)] or vault.find(text)
             if paths:
-                sections = [(None, None, list(dict.fromkeys(paths)))]
+                sections = [(None, None, list(dict.fromkeys(paths)), None)]
 
         # Paths the same command's grep/find printed alongside the search
         same_call_grep = set()
@@ -256,7 +262,7 @@ def harvest_transcript(path, vault, window):
                     (later["name"] == "Bash" and SEARCHY_RE.search(later_cmd)):
                 surfaced.update(vault.find(later["result"]))
 
-        for i, (query, mode, returned) in enumerate(sections):
+        for i, (query, mode, returned, log_id) in enumerate(sections):
             cmd_query, flags = queries[i] if i < len(queries) else (None, [])
             returned = [p for p in returned if p]
             candidates = []
@@ -279,6 +285,7 @@ def harvest_transcript(path, vault, window):
                                    "suggested": suggested})
             rows.append({
                 "search_id": f"{path.stem}:{ev['id']}:{i}",
+                "log_id": log_id,  # temoa search log row, when the output showed it
                 "session": path.stem,
                 "transcript": str(path),
                 "timestamp": ev["timestamp"],
