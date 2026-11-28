@@ -20,7 +20,7 @@ def search_log(log_path):
 
 
 def run(coro):
-    return asyncio.get_event_loop().run_until_complete(coro)
+    return asyncio.run(coro)
 
 
 def test_init_creates_db(log_path, search_log):

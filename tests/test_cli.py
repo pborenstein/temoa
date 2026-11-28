@@ -1,0 +1,185 @@
+"""CLI tests for `temoa search`, run against a small vault built in a temp dir.
+
+These pin down what the CLI returns today, so the same expectations can be
+checked when the CLI starts asking the warm server first (DEC-105).
+"""
+import asyncio
+import json
+
+import pytest
+from click.testing import CliRunner
+
+from temoa.cli import main
+from temoa.search_log import SearchLog
+
+NOTES = {
+    "L/Formulations/prayer-and-history.md": (
+        "formulation",
+        "Prayer never worked for me; history and tradition did",
+        "Prayer never worked for me. What worked was history, lore and "
+        "tradition: how a people remembers itself through stories and study.",
+    ),
+    "L/Formulations/small-tools.md": (
+        "formulation",
+        "Small personal tools beat big platforms",
+        "I keep building small personal tools instead of adopting big "
+        "platforms. Idiolectic software fits one person's habits.",
+    ),
+    "L/Gleanings/sourdough-starter.md": (
+        "gleaning",
+        "How to keep a sourdough starter alive",
+        "Feed the sourdough starter flour and water daily. Bread baking "
+        "depends on a lively starter and a long fermentation.",
+    ),
+    "L/Gleanings/tailscale-mesh.md": (
+        "gleaning",
+        "Tailscale mesh VPN setup",
+        "Tailscale builds a WireGuard mesh VPN between devices. Networking "
+        "without opening ports on the router.",
+    ),
+    "Daily/2026-11-01.md": (
+        "daily",
+        "Daily note",
+        "Fed the sourdough starter and baked two loaves of bread today.",
+    ),
+    "Daily/2026-11-02.md": (
+        "daily",
+        "Daily note",
+        "Set up Tailscale on the laptop so the VPN reaches the home server.",
+    ),
+    "Projects/garden.md": (
+        "project",
+        "Vegetable garden plan",
+        "Plant tomatoes and peppers in spring; turn the compost pile monthly.",
+    ),
+}
+
+
+@pytest.fixture(scope="module")
+def vault(tmp_path_factory):
+    """Write the notes and a config pointing at them, then index once."""
+    root = tmp_path_factory.mktemp("cli")
+    vault_path = root / "vault"
+    for rel, (note_type, description, body) in NOTES.items():
+        path = vault_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            f"---\ntype: {note_type}\ndescription: {description}\n---\n\n"
+            f"# {path.stem}\n\n{body}\n"
+        )
+    config_path = root / "config.json"
+    config_path.write_text(json.dumps({
+        "vault_path": str(vault_path),
+        "index_path": None,
+        "default_model": "all-MiniLM-L6-v2",
+        "search": {"hybrid_enabled": False},
+    }))
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("TEMOA_CONFIG_PATH", str(config_path))
+        result = CliRunner().invoke(main, ["index"])
+        assert result.exit_code == 0, result.output
+        yield vault_path
+
+
+def search(*args):
+    """Run `temoa search ... --json --no-rerank` and return parsed output."""
+    result = CliRunner().invoke(main, ["search", *args, "--json"])
+    assert result.exit_code == 0, result.output
+    return json.loads(result.output)
+
+
+def paths(data):
+    return [r["relative_path"] for r in data["results"]]
+
+
+def test_semantic_search_finds_topic(vault):
+    data = search("baking bread with a starter", "--no-rerank")
+    assert data["search_mode"] == "semantic"
+    assert data["query"] == "baking bread with a starter"
+    assert paths(data)[0] in {
+        "L/Gleanings/sourdough-starter.md", "Daily/2026-11-01.md",
+    }
+
+
+def test_json_results_are_vault_relative_with_description(vault):
+    data = search("sourdough starter", "--no-rerank")
+    top = data["results"][0]
+    assert not top["relative_path"].startswith("/")
+    assert (vault / top["relative_path"]).exists()
+    assert top["description"]
+    assert data["total"] == len(data["results"])
+
+
+def test_limit(vault):
+    data = search("notes", "--no-rerank", "--min-score", "0", "-n", "2")
+    assert len(data["results"]) <= 2
+
+
+def test_path_filter_restricts_results(vault):
+    data = search("prayer and tradition", "--no-rerank", "--min-score", "0",
+                  "--path", "L/Formulations/")
+    assert paths(data)
+    assert all(p.startswith("L/Formulations/") for p in paths(data))
+
+
+def test_path_filter_repeatable(vault):
+    data = search("anything", "--no-rerank", "--min-score", "0",
+                  "--path", "L/Formulations/", "--path", "Projects/")
+    assert set(paths(data)) <= {
+        "L/Formulations/prayer-and-history.md",
+        "L/Formulations/small-tools.md",
+        "Projects/garden.md",
+    }
+    assert "Projects/garden.md" in paths(data)
+
+
+def test_path_filter_no_match_is_empty(vault):
+    data = search("sourdough", "--no-rerank", "--path", "Nowhere/")
+    assert data["results"] == []
+
+
+def test_type_filter(vault):
+    data = search("tailscale vpn", "--no-rerank", "--min-score", "0",
+                  "--type", "gleaning")
+    assert paths(data)
+    assert all(p.startswith("L/Gleanings/") for p in paths(data))
+
+
+def test_exclude_type(vault):
+    data = search("sourdough bread", "--no-rerank", "--min-score", "0",
+                  "--exclude-type", "daily")
+    assert paths(data)
+    assert not any(p.startswith("Daily/") for p in paths(data))
+
+
+def test_hybrid_mode(vault):
+    data = search("tailscale", "--no-rerank", "--hybrid")
+    assert data["search_mode"] == "hybrid"
+    assert any("tailscale" in p for p in paths(data))
+
+
+def test_bm25_only(vault):
+    data = search("compost", "--bm25-only")
+    assert paths(data)[0] == "Projects/garden.md"
+
+
+def test_rerank_default(vault):
+    data = search("how do I keep a starter alive")
+    assert paths(data)
+    assert "cross_encoder_score" in data["results"][0]
+
+
+def test_text_output(vault):
+    result = CliRunner().invoke(main, ["search", "compost garden", "--no-rerank"])
+    assert result.exit_code == 0, result.output
+    assert "Search results for:" in result.output
+    assert "Projects/garden.md" in result.output
+
+
+def test_search_is_logged_to_isolated_log(vault, isolated_search_log):
+    log = SearchLog(isolated_search_log)
+    asyncio.run(log.init())
+    search("a query only this test sends", "--no-rerank")
+    row = asyncio.run(log.recent(1))[0]
+    assert row["query"] == "a query only this test sends"
+    assert row["mode"] == "semantic"

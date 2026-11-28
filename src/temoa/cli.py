@@ -225,6 +225,7 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
             result_data['results'] = results
             result_data['total'] = len(results)
             result_data['query'] = original_query
+            result_data['search_mode'] = search_mode
             if expanded_query_str:
                 result_data['expanded_query'] = expanded_query_str
 
