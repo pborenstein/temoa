@@ -468,3 +468,15 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none yet; candidate pool default is the open question
 
 **Files**: see commit
+
+## Entry 117: Candidate Pool Reverted (2026-11-28)
+
+**What**: `search.candidate_pool` default back to 0 (`limit × 3`), from 100 (Entry 113).
+
+**Why**: First `temoa eval` run showed no gain from 100: two searches gained relevant notes, three lost them; recall@10 0.312 → 0.288, MRR 0.294 → 0.302, plus ~0.2 s per search. The 100 floor rested on one example. Philip left the call to Claude.
+
+**How**: `DEFAULT_CANDIDATE_POOL = 0`; the setting and `temoa eval --pool` stay for retesting. Docs, skill and timings (0.3 s served) updated. Skill's hybrid advice unchanged, by Philip's call, until more judgments
+
+**Decisions**: none
+
+**Files**: see commit

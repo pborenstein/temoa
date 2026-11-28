@@ -10,17 +10,19 @@ branch: main
 
 ## Current Focus
 
-Phase 3: `temoa eval`. 25 searches are judged (23 harvested, 2 agent), so
-the ranking-order and candidate-pool changes can now be measured.
+Measuring with `temoa eval` (25 judged searches). Recall@10 is about 0.3:
+most relevant notes never reach the top 10. The misses are the problem.
 
 ## Active Tasks
 
 - [x] MODERNIZATION steps 1-7 (Entries 107-112)
 - [x] Search-quality Phase 1: caller, session, served_by, log id
 - [x] Ranking: final order = cross-encoder + time boost (`8256bd2`)
-- [x] Candidate pool: at least 100 (`search.candidate_pool`, `6128178`)
+- [x] Candidate pool: 100 tried, measured, reverted to `limit × 3` (setting kept)
 - [x] Phase 2: `judgments` table, `temoa judge <id>`, skill step
 - [x] Phase 3: `temoa eval` built; first run in SEARCH-QUALITY-PLAN.md (pool 100 not better; semantic > hybrid)
+- [ ] Hybrid advice in the skill: revisit when ~50 searches are judged
+- [ ] Misses: 7 searches score zero in every configuration; look at why
 - [ ] Step 8: `--type` (and `--tag`/`--prop`) as pre-filters; lower priority now
 - [x] Harvest re-run: 122 searches; 23 imported as judgments under `harvest` (`scripts/import_harvest.py`)
 
@@ -32,7 +34,7 @@ None
 
 - Restart the server after any `.py` change, or the CLI falls back to ~4.5 s:
   `launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`. It runs this checkout
-- Served search ~0.5 s with the 100-candidate pool; server on `0.0.0.0` for LAN/Tailscale
+- Served search ~0.3 s; server on `0.0.0.0` for LAN/Tailscale
 - Tests: `TEMOA_SEARCH_LOG` and `TEMOA_NO_SERVER` set in conftest; `test_cli.py`
   holds parity and server-path tests (`via_server` fixture)
 - Daily notes are included by default (documented; skill corrected)
@@ -41,6 +43,6 @@ None
 
 ## Next Session
 
-25 searches are judged (23 imported under judge `harvest`, 2 by the agent).
-Build Phase 3: `temoa eval` replaying judged queries, reporting recall@10,
-MRR and flood rate per configuration and per judge.
+Study the misses: `temoa eval --detail` lists the 7 searches that score
+zero; for each, why the judged notes rank outside the top 10 (query wording,
+chunking, description, model). That picks the first measured change.

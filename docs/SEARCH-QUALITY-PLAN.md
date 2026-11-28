@@ -114,6 +114,8 @@ First run, 25 judged searches (23 harvest, 2 agent), reranking and time boost on
 
 The pool difference is about two relevant notes either way: pool 100 gains notes for two searches and loses them for three. Semantic leads hybrid at both pool sizes. Seven searches find no relevant note in the top 10 under any configuration.
 
+Decisions: the candidate pool default went back to `limit × 3`. The skill's advice to use `--hybrid` for names stays until more searches are judged.
+
 `temoa eval` replays every judged query against the current index and config and reports, per mode:
 
 | Metric | Meaning |

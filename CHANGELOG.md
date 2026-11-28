@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CLI and server build searches through one function, `search_core.run_search()`. The server now over-fetches `limit × 3` (was 2) and seeds query expansion from 5 results (was 20), matching the CLI; the CLI gains the server's semantic fallback when hybrid fails ([a97d96b](https://github.com/pborenstein/temoa/commit/a97d96b))
 - Both front ends log the vault name; the CLI logged the full path. The CLI now logs timings ([a97d96b](https://github.com/pborenstein/temoa/commit/a97d96b))
 - A running server reloads the BM25 index when its files change, so cron reindexes reach it without a restart. BM25 saves are atomic ([462c4a1](https://github.com/pborenstein/temoa/commit/462c4a1))
-- Retrieval returns at least 100 candidates (`search.candidate_pool`), not `limit × 3`, so small `--limit` searches give the cross-encoder and the filters a full pool
+- `search.candidate_pool` sets a minimum candidate pool (default 0: `limit × 3`, as before). A floor of 100 was tried and measured with `temoa eval`; it showed no gain
 - `/search` accepts `limit` up to 1000 (was 100) ([9e6c162](https://github.com/pborenstein/temoa/commit/9e6c162))
 - README, ARCHITECTURE, DEPLOYMENT, SEARCH-MECHANISMS and the launchd README rewritten for CLI plus warm server; Tailscale and phone material removed
 

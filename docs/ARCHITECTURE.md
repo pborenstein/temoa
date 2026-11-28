@@ -1,6 +1,6 @@
 # Architecture
 
-Temoa has two front ends over one search path. The CLI is what agents call. The server is a warm cache for it: a long-running process that keeps the models loaded, so a search takes about 0.5 s instead of 4.5 s. Both build every search through the same function, `run_search()`, so their results match (DEC-105).
+Temoa has two front ends over one search path. The CLI is what agents call. The server is a warm cache for it: a long-running process that keeps the models loaded, so a search takes about 0.3 s instead of 4.5 s. Both build every search through the same function, `run_search()`, so their results match (DEC-105).
 
 ## Search flow
 
@@ -23,7 +23,7 @@ models already loaded)                          loads models, ~4.5 s)
 
 1. Expands short queries, if asked.
 2. Narrows the file set with `--path` and `--file`.
-3. Retrieves the candidate pool, `max(100, limit × 3)` notes (`search.candidate_pool` sets the 100): semantic, hybrid, or BM25.
+3. Retrieves the candidate pool, `limit × 3` notes (or `search.candidate_pool` if set higher): semantic, hybrid, or BM25.
 4. Runs the post-retrieval pipeline (below), except in BM25 mode.
 
 The side that ran the search writes one row to the search log and returns its id.
@@ -198,7 +198,7 @@ Measured on amoxtli (8,987 notes, `all-mpnet-base-v2`), 2026-11-28:
 
 | Operation | Time |
 |:----------|:-----|
-| Search through the server (pool of 100, reranked) | about 0.5 s |
+| Search through the server (reranked) | about 0.3 s |
 | First hybrid search after a server start (loads BM25) | about 1.2 s |
 | Search in the CLI process (`--local`) | about 4.5 s |
 | Server start until `/health` answers | about 6 s |

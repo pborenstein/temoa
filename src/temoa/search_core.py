@@ -16,16 +16,17 @@ from .pipeline import SearchContext, default_pipeline
 
 logger = logging.getLogger(__name__)
 
-OVERFETCH = 3             # retrieve at least limit * OVERFETCH candidates...
-DEFAULT_CANDIDATE_POOL = 100  # ...and at least this many (search.candidate_pool)
+OVERFETCH = 3               # retrieve at least limit * OVERFETCH candidates...
+DEFAULT_CANDIDATE_POOL = 0  # ...and at least search.candidate_pool. Default 0: a
+                            # 100 floor was tried 2026-11-28 and temoa eval showed
+                            # no gain (SEARCH-QUALITY-PLAN Phase 3)
 
 
 def candidate_pool(config, limit: int, override: Optional[int] = None) -> int:
     """How many candidates retrieval hands to the filters and the reranker.
 
-    A fixed floor keeps small --limit searches from starving the
-    cross-encoder: with a pool of limit * 3 alone, -n 5 reranked only 15.
-    ``override`` replaces the configured floor; 0 means limit * 3 alone.
+    The pool is limit * 3, raised to search.candidate_pool when that is set
+    higher. ``override`` replaces the configured floor; 0 means limit * 3.
     """
     if override is not None:
         return max(limit * OVERFETCH, int(override))

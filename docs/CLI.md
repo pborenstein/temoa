@@ -45,7 +45,7 @@ temoa search "query" [OPTIONS]
 
 ### Filters
 
-Filters that run before retrieval narrow the set of files searched, so a small folder still returns a full page of results. Filters that run after retrieval work on the candidate pool: 100 notes, or 3 × `--limit` if that is larger (`search.candidate_pool` in the config), so a type, tag or property that is rare in the vault can come back with fewer results than asked for, or none. Narrow with `--path`, or raise `--limit`.
+Filters that run before retrieval narrow the set of files searched, so a small folder still returns a full page of results. Filters that run after retrieval work on the candidate pool, 3 × `--limit` (raised to `search.candidate_pool` if that is set higher), so a type, tag or property that is rare in the vault can come back with fewer results than asked for, or none. Narrow with `--path`, or raise `--limit`.
 
 | Option | Runs | Keeps or drops |
 |:-------|:-----|:---------------|
@@ -129,7 +129,7 @@ The description usually answers whether a note is relevant without reading the f
 | `temoa: searching locally (server timed out)` | No response within 60 s |
 | `temoa: searching locally (server returned N: ...)` | Any other error, such as an unknown vault (404) or rate limiting (429) |
 
-A served search takes about 0.5 s; a local one about 4.5 s, most of it loading models. The server and the CLI compare a fingerprint of the package source on every request, so a server running older code is never used.
+A served search takes about 0.3 s; a local one about 4.5 s, most of it loading models. The server and the CLI compare a fingerprint of the package source on every request, so a server running older code is never used.
 
 ### Environment variables
 
@@ -183,7 +183,7 @@ Runs every judged search's query again, in this process, against the current ind
 | Option | Effect |
 |:-------|:-------|
 | `--mode` | `semantic`, `hybrid`, or `both` (default); each is a row |
-| `--pool N` | Candidate pool to test; repeat to compare. `0` means `limit × 3` alone (the behavior before 2026-11-28). Default: the config |
+| `--pool N` | Candidate pool to test; repeat to compare. `0` means `limit × 3` (the default); `100` was the floor tried on 2026-11-28. Default: the config |
 | `--rerank` / `--no-rerank`, `--time-boost` / `--no-time-boost` | Apply to every row |
 | `--judge NAME` | Count only this judge's verdicts (`agent`, `harvest`, `philip`); repeatable |
 | `--detail` | Per search: recall, reciprocal rank, and the rank of each relevant note (`-` when outside the top 10) |

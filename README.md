@@ -19,7 +19,7 @@ agent ──► temoa search ──► warm server (models loaded) ──► res
           searches in its own process (slower, same results)
 ```
 
-A server under launchd keeps the embedding model and the cross-encoder in memory, so a search takes about 0.5 s. When the server is down or running different code, the CLI searches by itself in about 4.5 s and says so on stderr. Every search is logged with an id, the agent's session, and which side answered.
+A server under launchd keeps the embedding model and the cross-encoder in memory, so a search takes about 0.3 s. When the server is down or running different code, the CLI searches by itself in about 4.5 s and says so on stderr. Every search is logged with an id, the agent's session, and which side answered.
 
 ## Install
 

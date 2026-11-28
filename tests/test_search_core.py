@@ -12,10 +12,10 @@ def cfg(search=None):
 
 
 @pytest.mark.parametrize("limit,search,expected", [
-    (5, {}, 100),                          # floor applies to small limits
-    (10, {}, 100),
-    (50, {}, 150),                         # limit * 3 wins above the floor
-    (5, {"candidate_pool": 30}, 30),       # configurable
+    (5, {}, 15),                           # default: limit * 3
+    (10, {}, 30),
+    (5, {"candidate_pool": 100}, 100),     # a configured floor raises small pools
+    (50, {"candidate_pool": 100}, 150),    # limit * 3 wins above the floor
     (20, {"candidate_pool": 30}, 60),
 ])
 def test_candidate_pool(limit, search, expected):
@@ -41,5 +41,12 @@ class RecordingClient:
 def test_run_search_retrieves_the_pool(hybrid, kind):
     client = RecordingClient()
     run_search(client, "q", SearchOptions(limit=5, hybrid=hybrid, rerank=False, time_boost=False),
-               config=cfg(), vault_path=Path("/v"), vault_name="v")
+               config=cfg({"candidate_pool": 100}), vault_path=Path("/v"), vault_name="v")
     assert client.calls == [(kind, 100)]
+
+
+def test_option_overrides_config_pool():
+    client = RecordingClient()
+    run_search(client, "q", SearchOptions(limit=5, rerank=False, time_boost=False, candidate_pool=0),
+               config=cfg({"candidate_pool": 100}), vault_path=Path("/v"), vault_name="v")
+    assert client.calls == [("search", 15)]

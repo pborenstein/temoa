@@ -4,7 +4,9 @@ How Temoa finds and orders notes: what each mechanism computes, where it lives, 
 
 ## Candidate pool
 
-Retrieval returns `max(candidate_pool, limit × 3)` notes, with `search.candidate_pool` defaulting to 100. Everything after retrieval, filters and the cross-encoder alike, sees only these. The floor matters most for small limits: before 2026-11-28 the pool was `limit × 3`, so `-n 5` gave the cross-encoder 15 notes, and a note it would have ranked second could be missing because semantic similarity put it 16th. A pool of 100 adds about 0.2 s to a warm search.
+Retrieval returns `limit × 3` notes, or `search.candidate_pool` if that is set higher. Everything after retrieval, filters and the cross-encoder alike, sees only these, so with `-n 5` the cross-encoder ranks 15 notes, and a note it would rank second can be missing because semantic similarity put it 16th.
+
+A floor of 100 was tried on 2026-11-28. `temoa eval` on 25 judged searches showed no gain: it found relevant notes for two searches and lost them for three (recall@10 0.312 at `limit × 3`, 0.288 at 100), and added about 0.2 s per search. The default went back to `limit × 3`; `temoa eval --pool 0 --pool 100` repeats the comparison as judgments accumulate.
 
 ## Order of operations
 
@@ -15,7 +17,7 @@ query
 file set ◄── --path, --file narrow it before retrieval
   │
   ▼
-retrieval: semantic │ hybrid │ BM25-only        candidate pool: max(100, limit × 3)
+retrieval: semantic │ hybrid │ BM25-only        candidate pool: limit × 3
   │  chunk deduplication: best chunk per file
   ▼
 score filter (semantic only) → status filter → type/tag/prop/path/file filters
@@ -98,7 +100,7 @@ Nothing is excluded by default; daily notes appear unless filtered out.
 
 ### Cross-encoder reranking
 
-`CrossEncoderReranker`, on by default, model `cross-encoder/ms-marco-MiniLM-L-6-v2`. The first-stage models embed query and note separately; the cross-encoder reads each (query, note) pair together and scores it, which captures relevance the separate embeddings miss. It scores 100 candidates, or `limit` if that is larger, records `cross_encoder_score`, and sorts by it. It does not truncate; the limit is applied after time boost.
+`CrossEncoderReranker`, on by default, model `cross-encoder/ms-marco-MiniLM-L-6-v2`. The first-stage models embed query and note separately; the cross-encoder reads each (query, note) pair together and scores it, which captures relevance the separate embeddings miss. It scores every candidate in the pool (at most 100, or `limit` if that is larger), records `cross_encoder_score`, and sorts by it. It does not truncate; the limit is applied after time boost.
 
 The score is a raw logit with no fixed range:
 

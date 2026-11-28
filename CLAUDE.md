@@ -11,7 +11,7 @@
 
 ## Project Overview
 
-**Temoa** is local semantic search for Obsidian vaults. Agents call `temoa search`; it asks the warm server (launchd, models loaded, ~0.5 s) and falls back to searching in-process (~4.5 s) when the server is down or running other code. Both paths run `search_core.run_search()` (DEC-105, DEC-106).
+**Temoa** is local semantic search for Obsidian vaults. Agents call `temoa search`; it asks the warm server (launchd, models loaded, ~0.3 s) and falls back to searching in-process (~4.5 s) when the server is down or running other code. Both paths run `search_core.run_search()` (DEC-105, DEC-106).
 
 **Problem Solved**: Saved links and notes accumulate but never resurface. Temoa makes the vault the first place to check before external search.
 
