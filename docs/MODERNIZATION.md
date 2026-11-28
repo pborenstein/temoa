@@ -34,13 +34,15 @@ Each `temoa search` loads the embedding and cross-encoder models, about 4.7 s. A
 2. Drop the server and accept the load time.
 3. Lazy-load the cross-encoder only when `--rerank` is in effect.
 
-Option 1 is the only one that removes the cost. It also gives the launchd service a job again.
+Option 1 is the only one that removes the cost. It also gives the launchd service a job again. **Decided 2026-11-27 (DEC-105): option 1.**
 
 ### The server and web UI
 
-- Decide what the server is for: a warm cache for the CLI (above), or retired.
-- If retired, remove the web UI, unload the launchd plist and drop `docs/DEPLOYMENT.md`'s Tailscale sections. The archive in `docs/archive/` keeps the history.
-- If kept, remove the UI, keep `/search`, `/reindex` and `/health`, and document it as the CLI's backend.
+Decided 2026-11-27 (DEC-105): the server is a warm cache for the CLI.
+
+- Remove what is left of the UI; keep `/search`, `/reindex` and `/health`, and document the server as the CLI's backend.
+- Stale index: cron reindexes in-process, so a running server keeps old embeddings in memory. The server reloads when the index files on disk change.
+- Log each search once, on whichever side ran it. The server returns the log id so the CLI can print it (Phase 1).
 
 ### Tests
 
@@ -58,11 +60,15 @@ Option 1 is the only one that removes the cost. It also gives the launchd servic
 
 ## Order
 
-1. Fix test isolation. Every later change needs tests that don't touch the real log.
-2. Add CLI tests for `search` as it is now.
-3. Extract one search function used by both CLI and server.
-4. Make `--type` a pre-filter.
-5. Decide the server's role, then do the UI, launchd and docs work that follows.
-6. Startup cost, depending on step 5.
+Revised 2026-11-27 after DEC-105.
+
+1. Fix test isolation. Done (Entry 107).
+2. Add CLI tests for `search` as it is now. They become the parity check between server and in-process results.
+3. Extract one search function used by both CLI and server; the server's `/search` accepts every CLI option.
+4. Server reloads its index when the files on disk change.
+5. CLI client: try the server, fall back to in-process.
+6. Search-quality Phase 1 (`caller`, `session`, log id) on top of the client; fix CLI-path vs server-name vault logging.
+7. Remove UI leftovers; rewrite README, ARCHITECTURE.md, DEPLOYMENT.md.
+8. Make `--type` a pre-filter.
 
 These sit alongside the search-quality plan (`SEARCH-QUALITY-PLAN.md`), not in place of it. Step 1 is also that plan's first step.

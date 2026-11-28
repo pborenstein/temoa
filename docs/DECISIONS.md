@@ -470,3 +470,49 @@ Strip temoa to a pure search engine:
 **See Also**: Chronicle Entry 103
 
 ---
+
+## DEC-105: Server Is a Warm Cache for the CLI (2026-11-27)
+
+**Status**: Accepted (narrows DEC-098's server role; the 2026-07-06 thin-client question in IMPLEMENTATION.md is settled)
+
+**Context**:
+- Agents call `temoa search` from the CLI; each call loads the embedding and
+  cross-encoder models in-process, about 4.7 s. A pickup with five searches
+  spends about 25 s loading models
+- The launchd server keeps models warm but has had no real callers since
+  2026-04-17 (Entry 106). Its UI is gone; its query params and the CLI's flags
+  have drifted (`--path` reached the CLI months after the server)
+- Cron reindexes in-process (cahuitl `cron-temoa-reindex.sh`), which leaves a
+  running server's in-memory index stale until restart
+
+**Decision**:
+1. The server's only job is to answer CLI searches fast. No UI. Keep
+   `/search`, `/reindex`, `/health`
+2. The CLI asks the server first with a short connect timeout and falls back
+   to in-process search when no server answers. Results must be the same
+   either way
+3. CLI and server build searches through one shared function, so an option
+   added once works on both paths
+4. The server keeps its own index fresh: it notices when the index files on
+   disk change and reloads them, however the reindex was run. Cron does not
+   need to know the server exists
+5. Each search is logged once, by whichever side ran it
+
+**Alternatives considered**:
+- Retire the server and accept the load time: simplest, but keeps ~5 s per
+  search for every agent call
+- Lazy-load the cross-encoder only: saves part of the cost, not the
+  embedding model's
+- Cron calls `POST /reindex` on the server: works only when the server is up
+  and couples cahuitl to the server; any other in-process reindex still
+  leaves it stale
+
+**Consequences**:
+- Searches drop from ~5 s to model-free latency when the server is running
+- CLI tests become the parity contract between the two paths
+- Phase 1's log id must come back in the server response so the CLI can print it
+- README, ARCHITECTURE.md and DEPLOYMENT.md get rewritten around this role
+
+**See Also**: `docs/MODERNIZATION.md`, Chronicle Entry 107
+
+---
