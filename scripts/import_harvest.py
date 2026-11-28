@@ -6,7 +6,8 @@ timestamp within 120 seconds (or by its log_id, when the transcript showed
 one). Only "used" and "missed" suggestions are imported; "unopened" means
 nothing is known about the result, so it stays unjudged. Paths are checked
 against the log: used paths must be among the logged results, and every path
-must exist in the vault. A "missed" path the log shows was returned becomes
+must exist in the vault; agent context files (CLAUDE.md, clauding/memory/,
+and similar) are never imported. A "missed" path the log shows was returned becomes
 "used": the agent opened or cited it, and the transcript output had been
 filtered, so the harvester didn't see it returned.
 
@@ -26,6 +27,15 @@ from temoa.config import Config  # noqa: E402
 from temoa.search_log import SearchLog, search_log_path  # noqa: E402
 
 MATCH_SECONDS = 120
+
+# Files agents open for working context, never answers to a search; the
+# harvester sees them opened and grep-surfaced and suggests "missed"
+AGENT_CONTEXT = ("CLAUDE.md", "AGENTS.md", "clauding/memory/", "clauding/CONTEXT.md",
+                 "clauding/history/", "clauding/hooks/", "clauding/transcripts/", ".claude/")
+
+
+def is_agent_context(path):
+    return any(path == p or (p.endswith("/") and path.startswith(p)) for p in AGENT_CONTEXT)
 
 
 def ts(s):
@@ -86,7 +96,9 @@ def main():
         judgments = []
         for c in wanted:
             path, verdict = c["path"], c["suggested"]
-            if not (vault / path).is_file():
+            if is_agent_context(path):
+                skipped.append((log_id, path, "agent context file, not a search answer"))
+            elif not (vault / path).is_file():
                 skipped.append((log_id, path, "not a file in the vault"))
             elif verdict == "used" and path not in returned:
                 skipped.append((log_id, path, "used but not in the logged results"))
