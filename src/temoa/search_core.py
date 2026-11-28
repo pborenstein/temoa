@@ -16,7 +16,18 @@ from .pipeline import SearchContext, default_pipeline
 
 logger = logging.getLogger(__name__)
 
-OVERFETCH = 3  # retrieve limit * OVERFETCH before post-retrieval filters
+OVERFETCH = 3             # retrieve at least limit * OVERFETCH candidates...
+DEFAULT_CANDIDATE_POOL = 100  # ...and at least this many (search.candidate_pool)
+
+
+def candidate_pool(config, limit: int) -> int:
+    """How many candidates retrieval hands to the filters and the reranker.
+
+    A fixed floor keeps small --limit searches from starving the
+    cross-encoder: with a pool of limit * 3 alone, -n 5 reranked only 15.
+    """
+    floor = config._config.get("search", {}).get("candidate_pool", DEFAULT_CANDIDATE_POOL)
+    return max(limit * OVERFETCH, int(floor))
 
 
 @dataclass
@@ -161,7 +172,7 @@ def run_search(
         return finish(response, results, retrieval_ms, [])
 
     # Retrieval
-    search_limit = options.limit * OVERFETCH
+    search_limit = candidate_pool(config, options.limit)
     t0 = time.time()
     if options.hybrid:
         from .synthesis import SynthesisError

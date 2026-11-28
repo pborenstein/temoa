@@ -54,6 +54,7 @@ Temoa reads the first config it finds: `$TEMOA_CONFIG_PATH`, `~/.config/temoa/co
 | `index_path` | `<vault>/.temoa` | Where the default vault's index and search log live |
 | `vaults` | the default vault only | List of `{name, path, model, is_default}` for more vaults |
 | `search.hybrid_enabled` | `false` | Make hybrid the default mode |
+| `search.candidate_pool` | 100 | Minimum candidates retrieved for filtering and reranking; the pool is the larger of this and 3 × `--limit` |
 | `search.time_decay` | `{enabled: true, half_life_days: 90, max_boost: 0.2}` | Recency boost |
 | `server.client_cache_size` | 3 | Vaults the server keeps loaded at once |
 | `rate_limits.search_per_hour` | 1000 | Per client address |
@@ -126,6 +127,6 @@ cahuitl's cron job runs `temoa reindex --log-format` every hour at :45 (`cron-te
 | `searching locally (server returned 404: Vault not found ...)` | `--vault` names a vault not in the config | Add it to `vaults`, or accept the local search |
 | `searching locally (server returned 429 ...)` | Rate limit reached | Raise `rate_limits.search_per_hour` |
 | New notes missing from results | Not reindexed yet | `temoa reindex` |
-| No results with `--type`, `--tag` or `--prop` | Filter runs after retrieval on about 3 × `--limit` candidates | Raise `--limit`, or use `--path` |
+| No results with `--type`, `--tag` or `--prop` | Filter runs after retrieval, on the candidate pool only | Use `--path`, raise `--limit`, or raise `search.candidate_pool` |
 | `Address already in use` in the error log | Another process holds the port, often `./dev.sh` | `lsof -i :8080`, stop it, restart the service |
 | Index refuses to build: storage mismatch | `index_path` points at another vault's index | Fix `index_path`; `--force` overwrites |

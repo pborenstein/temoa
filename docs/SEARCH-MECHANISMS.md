@@ -2,6 +2,10 @@
 
 How Temoa finds and orders notes: what each mechanism computes, where it lives, and how to read the scores it leaves on a result. [ARCHITECTURE.md](ARCHITECTURE.md) covers the processes around it; [CLI.md](CLI.md) covers the options.
 
+## Candidate pool
+
+Retrieval returns `max(candidate_pool, limit × 3)` notes, with `search.candidate_pool` defaulting to 100. Everything after retrieval, filters and the cross-encoder alike, sees only these. The floor matters most for small limits: before 2026-11-28 the pool was `limit × 3`, so `-n 5` gave the cross-encoder 15 notes, and a note it would have ranked second could be missing because semantic similarity put it 16th. A pool of 100 adds about 0.2 s to a warm search.
+
 ## Order of operations
 
 ```
@@ -11,7 +15,7 @@ query
 file set ◄── --path, --file narrow it before retrieval
   │
   ▼
-retrieval: semantic │ hybrid │ BM25-only        limit × 3 candidates
+retrieval: semantic │ hybrid │ BM25-only        candidate pool: max(100, limit × 3)
   │  chunk deduplication: best chunk per file
   ▼
 score filter (semantic only) → status filter → type/tag/prop/path/file filters
@@ -50,7 +54,7 @@ A term that appears in more than half of the notes gets a floor weight of a quar
 
 ### Hybrid search
 
-`SynthesisClient.hybrid_search()`. Runs semantic and BM25 retrieval, each for `limit × 3` candidates, and merges them by reciprocal rank fusion:
+`SynthesisClient.hybrid_search()`. Runs semantic and BM25 retrieval, each for three times the candidate pool, merges them by reciprocal rank fusion, and keeps the pool's worth:
 
 ```
 rrf_score(note) = Σ 1 / (60 + rank in each list)
@@ -86,7 +90,7 @@ With chunking on, one note can return several chunks. Retrieval keeps the best-s
 | `--prop`, `--exclude-prop` | After retrieval | Frontmatter KEY | Case-insensitive equality; a list matches if any item does |
 | `--exclude-path`, `--exclude-file` | After retrieval | Vault-relative path, file name | Substring |
 
-Post-retrieval filters see only the `limit × 3` candidates. A type, tag or property that is rare in the vault and absent from those candidates returns nothing, even though matching notes exist. Pre-filtering by `--path` does not have this problem. Turning `--type` into a pre-filter is open work (MODERNIZATION step 8).
+Post-retrieval filters see only the candidate pool. A type, tag or property that is rare in the vault and absent from those candidates returns nothing, even though matching notes exist. Pre-filtering by `--path` does not have this problem. Turning `--type` into a pre-filter is open work (MODERNIZATION step 8).
 
 Nothing is excluded by default; daily notes appear unless filtered out.
 

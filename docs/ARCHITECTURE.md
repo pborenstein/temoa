@@ -23,7 +23,7 @@ models already loaded)                          loads models, ~4.5 s)
 
 1. Expands short queries, if asked.
 2. Narrows the file set with `--path` and `--file`.
-3. Retrieves `limit × 3` candidates: semantic, hybrid, or BM25.
+3. Retrieves the candidate pool, `max(100, limit × 3)` notes (`search.candidate_pool` sets the 100): semantic, hybrid, or BM25.
 4. Runs the post-retrieval pipeline (below), except in BM25 mode.
 
 The side that ran the search writes one row to the search log and returns its id.
@@ -82,7 +82,7 @@ Each stage has an `applies()` gate; stages that don't apply are skipped.
 | `TimeBoostStage` | `time_boost` | Raises recent notes |
 | `LimitStage` | Always | Truncates to `limit` |
 
-Because retrieval returns `limit × 3` candidates, filters in `QueryFilterStage` can leave fewer than `limit` results. `--path` and `--file` avoid this by narrowing the file set before retrieval.
+Because retrieval returns a fixed-size candidate pool, filters in `QueryFilterStage` can leave fewer than `limit` results. `--path` and `--file` avoid this by narrowing the file set before retrieval.
 
 ## What the server keeps in memory
 

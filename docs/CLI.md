@@ -43,7 +43,7 @@ temoa search "query" [OPTIONS]
 
 ### Filters
 
-Filters that run before retrieval narrow the set of files searched, so a small folder still returns a full page of results. Filters that run after retrieval work on a pool of about three times `--limit`, so a rare type, tag or property can come back with fewer results than asked for, or none. Raise `--limit`, or narrow with `--path` instead.
+Filters that run before retrieval narrow the set of files searched, so a small folder still returns a full page of results. Filters that run after retrieval work on the candidate pool: 100 notes, or 3 × `--limit` if that is larger (`search.candidate_pool` in the config), so a type, tag or property that is rare in the vault can come back with fewer results than asked for, or none. Narrow with `--path`, or raise `--limit`.
 
 | Option | Runs | Keeps or drops |
 |:-------|:-----|:---------------|
