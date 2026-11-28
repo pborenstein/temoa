@@ -86,7 +86,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Daily notes: included by default, documented; skill corrected (tlatecpana `29b9d8a`)
 - [x] Remove `temoa archaeology` — Entry 112
 - [x] Search-quality Phase 2: `judgments` table + `temoa judge <id>`; skill step (tlatecpana) — Entry 114
-- [ ] Search-quality Phase 3: `temoa eval` (recall@10, MRR, flood rate); 25 searches judged, building now
+- [x] Search-quality Phase 3: `temoa eval` (recall@10, MRR, flood rate) — Entry 116; first results in SEARCH-QUALITY-PLAN.md
 - [ ] Known-miss list: queries where temoa returned nothing but the answer was in the vault — collect as regression set (plan Phases 1–2)
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)

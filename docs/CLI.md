@@ -8,6 +8,7 @@
 |:--------|:-------------|
 | `temoa search QUERY` | Search the vault by meaning |
 | `temoa judge ID` | Record which results of a search helped |
+| `temoa eval` | Replay judged searches and score the ranking |
 | `temoa log` | Show logged searches, or aggregate stats with `--stats` |
 | `temoa reindex` | Index new and modified files, drop deleted ones |
 | `temoa index` | Rebuild the whole index (first run, model change) |
@@ -164,6 +165,30 @@ Paths are vault-relative; an absolute path inside the vault, or one starting wit
 $ temoa judge 642 --used "L/about learning.md" --missed "Daily/2026/06-June/2026-06-13-Sa.md"
 search 642 (learning for its own sake): recorded 1 used, 1 missed
 ```
+
+## temoa eval
+
+```bash
+temoa eval [--mode semantic|hybrid|both] [--pool N]... [--no-rerank] [--no-time-boost] [--judge NAME]... [--detail] [--json]
+```
+
+Runs every judged search's query again, in this process, against the current index, once per configuration, and scores where the judged notes land. Eval searches are not logged. Filters from the original search (`--path`, `--type`) are not stored, so replays search the whole vault.
+
+| Metric | Meaning |
+|:-------|:--------|
+| recall@10 | Share of a search's relevant notes (judged used or missed) in the top 10, averaged over searches |
+| MRR | 1 / rank of the first relevant note in the top 10, averaged (0 when none) |
+| Flood | Searches whose top 3 are all judged irrelevant, over searches that have irrelevant judgments |
+
+| Option | Effect |
+|:-------|:-------|
+| `--mode` | `semantic`, `hybrid`, or `both` (default); each is a row |
+| `--pool N` | Candidate pool to test; repeat to compare. `0` means `limit × 3` alone (the behavior before 2026-11-28). Default: the config |
+| `--rerank` / `--no-rerank`, `--time-boost` / `--no-time-boost` | Apply to every row |
+| `--judge NAME` | Count only this judge's verdicts (`agent`, `harvest`, `philip`); repeatable |
+| `--detail` | Per search: recall, reciprocal rank, and the rank of each relevant note (`-` when outside the top 10) |
+
+A run over 25 searches and four configurations takes about two minutes. Treat differences smaller than a few relevant notes as noise until there are more judged searches.
 
 ## temoa log
 

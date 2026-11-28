@@ -20,12 +20,15 @@ OVERFETCH = 3             # retrieve at least limit * OVERFETCH candidates...
 DEFAULT_CANDIDATE_POOL = 100  # ...and at least this many (search.candidate_pool)
 
 
-def candidate_pool(config, limit: int) -> int:
+def candidate_pool(config, limit: int, override: Optional[int] = None) -> int:
     """How many candidates retrieval hands to the filters and the reranker.
 
     A fixed floor keeps small --limit searches from starving the
     cross-encoder: with a pool of limit * 3 alone, -n 5 reranked only 15.
+    ``override`` replaces the configured floor; 0 means limit * 3 alone.
     """
+    if override is not None:
+        return max(limit * OVERFETCH, int(override))
     floor = config._config.get("search", {}).get("candidate_pool", DEFAULT_CANDIDATE_POOL)
     return max(limit * OVERFETCH, int(floor))
 
@@ -51,6 +54,7 @@ class SearchOptions:
     exclude_files: list = field(default_factory=list)
     harness: bool = False
     pipeline_debug: bool = False
+    candidate_pool: Optional[int] = None  # overrides search.candidate_pool (temoa eval)
 
 
 @dataclass
@@ -172,7 +176,7 @@ def run_search(
         return finish(response, results, retrieval_ms, [])
 
     # Retrieval
-    search_limit = candidate_pool(config, options.limit)
+    search_limit = candidate_pool(config, options.limit, options.candidate_pool)
     t0 = time.time()
     if options.hybrid:
         from .synthesis import SynthesisError

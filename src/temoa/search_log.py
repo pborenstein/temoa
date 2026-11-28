@@ -265,3 +265,29 @@ class SearchLog:
                 "SELECT * FROM judgments WHERE search_id = ? ORDER BY id", (search_id,)
             )).fetchall()
         return [dict(r) for r in rows]
+
+    async def judged_searches(self, judges: Optional[list[str]] = None) -> list[dict[str, Any]]:
+        """Every judged search with its query and judged paths, oldest first.
+
+        ``relevant`` is the set of used and missed paths, ``irrelevant`` the
+        irrelevant ones, across the given judges (all judges when None).
+        """
+        where, params = "", []
+        if judges:
+            where = f"WHERE j.judge IN ({','.join('?' * len(judges))})"
+            params = list(judges)
+        async with self._conn() as conn:
+            rows = await (await conn.execute(
+                f"""SELECT j.search_id, s.query, s.mode, j.path, j.verdict, j.judge
+                    FROM judgments j JOIN searches s ON s.id = j.search_id
+                    {where} ORDER BY j.search_id, j.id""", params
+            )).fetchall()
+        searches: dict[int, dict[str, Any]] = {}
+        for r in rows:
+            s = searches.setdefault(r["search_id"], {
+                "search_id": r["search_id"], "query": r["query"], "mode": r["mode"],
+                "relevant": set(), "irrelevant": set(), "judges": set(),
+            })
+            s["judges"].add(r["judge"])
+            (s["irrelevant"] if r["verdict"] == "irrelevant" else s["relevant"]).add(r["path"])
+        return list(searches.values())

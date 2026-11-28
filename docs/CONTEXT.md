@@ -20,7 +20,7 @@ the ranking-order and candidate-pool changes can now be measured.
 - [x] Ranking: final order = cross-encoder + time boost (`8256bd2`)
 - [x] Candidate pool: at least 100 (`search.candidate_pool`, `6128178`)
 - [x] Phase 2: `judgments` table, `temoa judge <id>`, skill step
-- [ ] Phase 3: `temoa eval`, compare candidate pool 30 vs 100 and the ranking change
+- [x] Phase 3: `temoa eval` built; first run in SEARCH-QUALITY-PLAN.md (pool 100 not better; semantic > hybrid)
 - [ ] Step 8: `--type` (and `--tag`/`--prop`) as pre-filters; lower priority now
 - [x] Harvest re-run: 122 searches; 23 imported as judgments under `harvest` (`scripts/import_harvest.py`)
 

@@ -625,3 +625,37 @@ def test_judge_json_and_log_count(gleaning_search):
     assert data["recorded"] == [{"path": "L/Gleanings/sourdough-starter.md", "verdict": "used", "found_by": "temoa"}]
     log_out = CliRunner().invoke(main, ["log", "--session", "judge-sess", "-n", "1"]).stdout
     assert "1 judged" in log_out
+
+
+# --------------------------------------------------------------------------- #
+# temoa eval (search-quality Phase 3)
+# --------------------------------------------------------------------------- #
+
+def test_eval_scores_judged_search(gleaning_search, isolated_search_log):
+    judge(gleaning_search, "--used", "L/Gleanings/sourdough-starter.md", "--judge", "evaltest")
+    before = log_count(isolated_search_log)
+    result = CliRunner().invoke(main, ["eval", "--mode", "semantic", "--pool", "0", "--pool", "100",
+                                       "--judge", "evaltest", "--json"])
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["searches"] == 1
+    assert [c["config"] for c in data["configs"]] == ["semantic pool=0", "semantic pool=100"]
+    for c in data["configs"]:
+        assert c["queries"] == 1
+        assert c["recall@10"] == 1.0          # the starter note comes back for its own query
+        assert c["per_query"][0]["ranks"]["L/Gleanings/sourdough-starter.md"] >= 1
+    assert log_count(isolated_search_log) == before   # eval searches are not logged
+
+
+def test_eval_text_table(gleaning_search):
+    judge(gleaning_search, "--used", "L/Gleanings/sourdough-starter.md", "--judge", "evaltext")
+    result = CliRunner().invoke(main, ["eval", "--mode", "both", "--judge", "evaltext", "--detail"])
+    assert result.exit_code == 0, result.output
+    assert "recall@10" in result.stdout
+    assert "semantic pool=config" in result.stdout and "hybrid pool=config" in result.stdout
+
+
+def test_eval_without_judgments(vault):
+    result = CliRunner().invoke(main, ["eval", "--judge", "nobody"])
+    assert result.exit_code == 1
+    assert "no judged searches" in result.output

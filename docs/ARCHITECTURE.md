@@ -58,7 +58,8 @@ The side that ran the search writes one row to the search log and returns its id
 |:-------|:-----|
 | `engine/` | Embedding engine: model registry, vault reader, chunking, vector store |
 | `storage.py` | Where a vault's index lives; refuses to overwrite another vault's index |
-| `search_log.py` | SQLite search log, schema migration, `search_log_path()` |
+| `search_log.py` | SQLite search log and judgments, schema migration, `search_log_path()` |
+| `evaluation.py` | `temoa eval` metrics: recall@10, reciprocal rank, flood |
 
 ### Support
 

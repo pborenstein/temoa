@@ -101,6 +101,19 @@ The web UI gets no click logging: nobody uses it.
 
 ### Phase 3: eval
 
+Built 2026-11-28 (Entry 116) as `temoa eval`; see `docs/CLI.md`. Configurations are rows: mode, candidate pool, rerank, time boost; `--judge` selects whose verdicts count. Searches without relevant judgments count only toward flood.
+
+First run, 25 judged searches (23 harvest, 2 agent), reranking and time boost on:
+
+| Configuration | recall@10 | MRR |
+|:--------------|:----------|:----|
+| semantic, pool `limit × 3` (30) | 0.312 | 0.294 |
+| semantic, pool 100 | 0.288 | 0.302 |
+| hybrid, pool 30 | 0.278 | 0.262 |
+| hybrid, pool 100 | 0.239 | 0.249 |
+
+The pool difference is about two relevant notes either way: pool 100 gains notes for two searches and loses them for three. Semantic leads hybrid at both pool sizes. Seven searches find no relevant note in the top 10 under any configuration.
+
 `temoa eval` replays every judged query against the current index and config and reports, per mode:
 
 | Metric | Meaning |

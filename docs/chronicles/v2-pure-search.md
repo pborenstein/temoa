@@ -452,3 +452,19 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: harvested judgments kept under their own judge name, so eval can include or exclude them
 
 **Files**: `787093a`, see commit
+
+## Entry 116: Search-Quality Phase 3, temoa eval (2026-11-28)
+
+**What**: `temoa eval` replays judged searches under configurations and reports recall@10, MRR and flood rate. First run on 25 judged searches.
+
+**How**:
+- `evaluation.py`: `score_query()` (per-search recall, reciprocal rank, flood), `ConfigScore` (averages over searches with relevant paths), `EvalConfig` (mode, pool, rerank, time boost)
+- `SearchOptions.candidate_pool` overrides the configured pool, so eval compares pools without editing config; `--pool 0` is the old `limit × 3`
+- `SearchLog.judged_searches()` joins judgments to queries; relevant = used + missed; judged paths no longer in the vault are dropped and counted
+- Runs in-process with models loaded once; eval searches are not logged
+
+**Results**: semantic 0.312/0.294 (pool 30) vs 0.288/0.302 (pool 100); hybrid 0.278/0.262 vs 0.239/0.249 (recall@10/MRR). Pool 100 trades notes rather than adding them; semantic beats hybrid; 7 searches score zero everywhere. The ranking-order fix can't be A/B tested: the old order is gone from the code
+
+**Decisions**: none yet; candidate pool default is the open question
+
+**Files**: see commit

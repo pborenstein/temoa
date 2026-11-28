@@ -677,6 +677,115 @@ def judge(search_id, used, irrelevant, missed, found_by, judge_name, session, va
         click.echo(f"search {search_id} ({row['query']}): recorded {summary}")
 
 
+@main.command("eval")
+@click.option("--mode", type=click.Choice(["semantic", "hybrid", "both"]), default="both",
+              help="Search mode(s) to replay (default: both)")
+@click.option("--pool", "pools", multiple=True, type=int,
+              help="Candidate pool to test; repeat to compare (0 = limit x 3 alone). Default: from config")
+@click.option("--rerank/--no-rerank", default=True, help="Cross-encoder reranking (default: on)")
+@click.option("--time-boost/--no-time-boost", "time_boost", default=True, help="Recency boost (default: on)")
+@click.option("--judge", "judges", multiple=True, help="Use only this judge's verdicts (agent, harvest, philip); repeatable")
+@click.option("--detail", is_flag=True, help="Show the rank of every relevant path, per search")
+@click.option("--vault", default=None, type=click.Path(exists=True), help="Vault path (default: from config)")
+@click.option("--json", "output_json", is_flag=True, help="Output as JSON")
+def eval_cmd(mode, pools, rerank, time_boost, judges, detail, vault, output_json):
+    """Replay judged searches and score how Temoa ranks the relevant notes.
+
+    Each judged search's query runs again against the current index, once
+    per configuration (mode x pool). Relevant notes are the search's
+    --used and --missed judgments. Reports recall@10, MRR, and the flood
+    rate (top 3 all judged irrelevant). Eval searches are not logged.
+
+    \b
+    Examples:
+      temoa eval                         # semantic and hybrid, configured pool
+      temoa eval --mode semantic --pool 0 --pool 100
+      temoa eval --judge harvest --detail
+    """
+    import asyncio
+    from .config import Config
+    from .evaluation import K, ConfigScore, EvalConfig, score_query
+    from .search_core import SearchOptions, SearchServices, build_time_scorer, run_search
+    from .search_log import SearchLog, search_log_path
+    from .storage import derive_storage_dir
+    from .synthesis import SynthesisClient
+
+    config = Config()
+    if vault:
+        vault_path = Path(vault)
+        storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
+        vault_config = config.find_vault(vault)
+    else:
+        vault_path = config.vault_path
+        storage_dir = config.storage_dir
+        vault_config = config.get_default_vault()
+    vault_name = vault_config["name"] if vault_config else str(vault_path)
+    vault_model = (vault_config.get("model") if vault_config else None) or config.default_model
+    vault_root = Path(vault_path).expanduser().resolve()
+
+    log_path = search_log_path(storage_dir)
+    if not log_path.exists():
+        raise click.ClickException(f"no search log at {log_path}")
+    search_log = SearchLog(log_path)
+
+    async def _load():
+        await search_log.init()
+        return await search_log.judged_searches(list(judges) or None)
+
+    judged = asyncio.run(_load())
+    gone = 0
+    for s in judged:
+        kept = {p for p in s["relevant"] if (vault_root / p).is_file()}
+        gone += len(s["relevant"]) - len(kept)
+        s["relevant"] = kept
+    if not judged:
+        raise click.ClickException("no judged searches; record some with temoa judge")
+
+    modes = ["semantic", "hybrid"] if mode == "both" else [mode]
+    configs = [EvalConfig(mode=m, pool=p, rerank=rerank, time_boost=time_boost)
+               for m in modes for p in (pools or [None])]
+
+    if not output_json:
+        click.echo(f"Replaying {len(judged)} judged searches x {len(configs)} configuration(s)...", err=True)
+    client = SynthesisClient(vault_path=vault_path, model=vault_model, storage_dir=storage_dir)
+    services = SearchServices(time_scorer=build_time_scorer(config))
+
+    scores = []
+    for cfg in configs:
+        cs = ConfigScore(cfg)
+        for s in judged:
+            options = SearchOptions(limit=K, hybrid=cfg.mode == "hybrid", rerank=cfg.rerank,
+                                    time_boost=cfg.time_boost, candidate_pool=cfg.pool)
+            outcome = run_search(client, s["query"], options, config=config,
+                                 vault_path=vault_path, vault_name=vault_name, services=services)
+            returned = [r.get("relative_path") for r in outcome.results]
+            cs.queries.append(score_query(s["search_id"], s["query"], returned,
+                                          s["relevant"], s["irrelevant"]))
+        scores.append(cs)
+
+    if output_json:
+        click.echo(json.dumps({"searches": len(judged), "judges": sorted(judges) or "all",
+                               "relevant_paths_missing": gone,
+                               "configs": [c.to_dict() for c in scores]}, indent=2))
+        return
+
+    width = max(len(c.config.label()) for c in scores)
+    click.echo(f"\n{'Configuration':<{width}}  Searches  recall@{K}   MRR    Flood")
+    for c in scores:
+        flood = f"{sum(q.flooded for q in c.queries if q.flooded)}/{c.flood_counted}" if c.flood_counted else "-"
+        click.echo(f"{c.config.label():<{width}}  {c.n:>8}  {c.recall:>9.3f}  {c.mrr:.3f}  {flood:>5}")
+    if gone:
+        click.echo(f"\n{gone} judged path(s) no longer in the vault were left out.")
+
+    if detail:
+        for c in scores:
+            click.echo(f"\n{c.config.label()}")
+            for q in c.queries:
+                ranks = ", ".join(f"{r if r else '-'}" for r in q.ranks.values()) or "none relevant"
+                click.echo(f"  {q.search_id:>5}  R={q.recall:.2f}  RR={q.rr:.2f}  [{ranks}]  {q.query[:60]}")
+    click.echo()
+
+
 @main.command("log")
 @click.option("--vault", default=None, type=click.Path(exists=True), help="Vault path (default: from config)")
 @click.option("--recent", "-n", default=20, type=int, help="Show N most recent searches (default: 20)")
