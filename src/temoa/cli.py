@@ -100,6 +100,7 @@ def server(host, port, reload, log_level):
 @click.option('--min-score', '-s', default=0.3, type=float, help='Minimum similarity score (0.0-1.0, default: 0.3)')
 @click.option('--type', '-t', 'include_types', default=None, help='Include only these types (comma-separated, e.g. "gleaning,article")')
 @click.option('--exclude-type', '-x', 'exclude_types', default=None, help='Exclude these types (comma-separated, e.g. "daily")')
+@click.option('--path', '-p', 'include_paths', multiple=True, help='Search only files whose vault-relative path contains this text; repeatable. Filters before search, unlike --type')
 @click.option('--hybrid', is_flag=True, default=None, help='Use hybrid search (BM25 + semantic)')
 @click.option('--rerank/--no-rerank', default=True, help='Use cross-encoder re-ranking (default: enabled)')
 @click.option('--expand/--no-expand', 'expand_query', default=False, help='Expand short queries with TF-IDF terms')
@@ -107,7 +108,7 @@ def server(host, port, reload, log_level):
 @click.option('--bm25-only', is_flag=True, help='Use BM25 keyword search only')
 @click.option('--json', 'output_json', is_flag=True, help='Output as JSON')
 @click.option('--vault', default=None, type=click.Path(exists=True), help='Vault path (default: from config)')
-def search(query, limit, min_score, include_types, exclude_types, hybrid, rerank, expand_query, time_boost, bm25_only, output_json, vault):
+def search(query, limit, min_score, include_types, exclude_types, include_paths, hybrid, rerank, expand_query, time_boost, bm25_only, output_json, vault):
     """Search the vault by meaning.
 
     \b
@@ -116,6 +117,7 @@ def search(query, limit, min_score, include_types, exclude_types, hybrid, rerank
       temoa search "tailscale networking" --hybrid
       temoa search "saved articles" --type gleaning
       temoa search "topic" --exclude-type daily
+      temoa search "prayer" --path L/Formulations/
       temoa search "AI tools" --min-score 0.5
       temoa search "obsidian" --json
     """
@@ -156,17 +158,30 @@ def search(query, limit, min_score, include_types, exclude_types, hybrid, rerank
                 if query != original_query:
                     expanded_query_str = query
 
-        if bm25_only:
-            result_data = client.bm25_search(query, limit=limit)
+        file_filter = None
+        if include_paths:
+            from .server_filters import build_file_filter
+            file_filter = build_file_filter(vault_path, list(include_paths), [])
+
+        if file_filter is not None and len(file_filter) == 0:
+            result_data = {'results': [], 'search_mode': 'semantic'}
+            results = []
+            search_mode = 'semantic'
+        elif bm25_only:
+            result_data = client.bm25_search(query, limit=limit * 10 if file_filter else limit)
             results = result_data.get('results', [])
+            if file_filter is not None:
+                allowed = set(file_filter)
+                results = [r for r in results if r.get('relative_path') in allowed][:limit]
+                result_data['results'] = results
         else:
             use_hybrid = hybrid if hybrid is not None else config.hybrid_search_enabled
             search_limit = limit * 3 if limit else 100
 
             if use_hybrid:
-                result_data = client.hybrid_search(query, limit=search_limit)
+                result_data = client.hybrid_search(query, limit=search_limit, file_filter=file_filter)
             else:
-                result_data = client.search(query, limit=search_limit)
+                result_data = client.search(query, limit=search_limit, file_filter=file_filter)
 
             results = result_data.get('results', [])
             search_mode = "hybrid" if use_hybrid else "semantic"

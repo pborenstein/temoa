@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `temoa search --path TEXT` (repeatable): searches only files whose vault-relative path contains TEXT. Filters before retrieval, unlike `--type`, so a small set such as `L/Formulations/` returns results. Works with semantic, hybrid and `--bm25-only`
+- `docs/MODERNIZATION.md`: what it takes to move Temoa from web app to CLI
+
 ## [2.2.0] - 2026-10-22
 
 First step of the search-quality plan: mining Claude Code transcripts for
