@@ -322,3 +322,20 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none
 
 **Files**: `6c07f22` (branch `test-log-isolation`), tlatecpana `7642098`
+
+## Entry 108: Warm-Cache Decision; CLI Tests; Frontmatter Lost Under CliRunner (2026-11-27)
+
+**What**: Decided the server's role (DEC-105) and revised MODERNIZATION.md's order. Added 13 CLI tests. Fixed a nahuatl-frontmatter bug they exposed.
+
+**Why**: The CLI pays ~4.7 s of model loading per call; a warm server removes it. CLI tests are the parity contract once the CLI asks the server first.
+
+**How**:
+- DEC-105: server is a warm cache; CLI tries it, falls back in-process; one shared search function; server reloads its index when files on disk change (cron reindex unchanged); each search logged once
+- `tests/test_cli.py`: seven notes in a temp vault, `TEMOA_CONFIG_PATH` to a temp config, index once per module with MiniLM (~6 s total). Covers modes, `--json` shape, `--limit`, `--path`, `--type`, `--exclude-type`, rerank, text output, logging
+- Found: semantic `--json` had no `search_mode` (only hybrid did); fixed in `cli.py`
+- Found: under `CliRunner`, every note indexed with `frontmatter: {}`. `suppress_stderr()` called `sys.stderr.fileno()`, which raises when stderr is replaced; `parse_content()` swallowed it. Fixed in nahuatl-frontmatter `6580f88` (use fd 2). Production (terminal, cron, launchd) was unaffected
+- `test_search_log.py` helper: `asyncio.run` instead of `get_event_loop`, which broke once another test closed the loop
+
+**Decisions**: DEC-105
+
+**Files**: `a7be5e3`, `caa72e7`; nahuatl-frontmatter `6580f88`

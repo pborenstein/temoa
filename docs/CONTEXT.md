@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-11-27
-last_commit: 6c07f22
+last_commit: caa72e7
 branch: test-log-isolation
 ---
 
@@ -10,19 +10,19 @@ branch: test-log-isolation
 
 ## Current Focus
 
-Two plans run together: `docs/MODERNIZATION.md` (web app → CLI) and
-`docs/SEARCH-QUALITY-PLAN.md` (outcome signal). Step 1 of both, test
-isolation from the search log, is done.
+Making the server a warm cache for the CLI (DEC-105), following
+`docs/MODERNIZATION.md`'s order. Steps 1-2 done: log isolation, CLI tests.
 
 ## Active Tasks
 
-- [x] Test isolation: `TEMOA_SEARCH_LOG` + `search_log_path()`; junk rows deleted (Entry 107)
-- [x] Resonance junk traced and fixed (tlatecpana `7642098`)
-- [ ] Merge `test-log-isolation` into `main`; push (`main` has 2 unpushed commits)
-- [ ] MODERNIZATION step 2: CLI tests for `search` with `CliRunner` + `test-vault/`
-- [ ] Phase 1: `caller`/`session` columns, print log id with CLI results
-- [ ] Review candidates (`scripts/show_candidates.py`); decide judgment storage (Philip)
-- [ ] Phase 2: `judgments` table + `temoa judge`; Phase 3: `temoa eval`
+- [x] Test isolation from the search log (Entry 107)
+- [x] DEC-105: server is a warm cache; MODERNIZATION order revised
+- [x] CLI tests, `tests/test_cli.py` (Entry 108)
+- [ ] Step 3: one `run_search(query, options)` for CLI and server; `/search` accepts every CLI option
+- [ ] Step 4: server reloads its index when files on disk change
+- [ ] Step 5: CLI tries the server, falls back in-process
+- [ ] Step 6: Phase 1 (`caller`, `session`, log id returned by server) + vault-name logging fix
+- [ ] Review candidates (`scripts/show_candidates.py`) (Philip)
 
 ## Blockers
 
@@ -30,14 +30,14 @@ None
 
 ## Context
 
-- Log is clean: 505 rows. Any new code that opens it must use `search_log_path()` (see TESTING.md)
-- Tests still read the real vault index via real config; only the log is isolated
-- Resonance (cahuitl cron, Mondays 08:00 local) runs tlatecpana's checkout directly;
-  first run with the JSON fix is 2026-12-01. Failures land in cahuitl `log/resonance-err.md`
-- CLI logs vault as full path, server as name (open item in IMPLEMENTATION.md)
-- CLI loads models in-process each call (~4.7 s); server has no real callers since 2026-04-17
+- Staying on branch `test-log-isolation`; not merged or pushed. nahuatl-frontmatter `main` is 1 ahead (unpushed)
+- `test_cli.py` is the parity contract: same tests must pass with and without a server
+- Code that opens the search log must use `search_log_path()`; tests set `TEMOA_SEARCH_LOG`
+- nahuatl-frontmatter `6580f88` fixes empty frontmatter when stderr is replaced; other consumers get it on `uv sync --reinstall-package nahuatl-frontmatter`
+- `--type` still filters after retrieval from `limit * 3` (step 8 makes it a pre-filter)
 
 ## Next Session
 
-Merge the branch, then MODERNIZATION step 2 (CLI tests) so Phase 1's CLI
-output change lands with coverage. Then Phase 1.
+Step 3: compare how `cli.py` `search()` and `server.py` `/search` build a
+search, extract the shared function, and keep `test_cli.py` and
+`test_server.py` green.

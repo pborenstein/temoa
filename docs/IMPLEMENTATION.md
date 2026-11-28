@@ -88,6 +88,10 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [ ] Fix vault logging inconsistency: CLI logs full path, server logs vault name
 - [x] Tests write to the real `search_log.db`: isolated via `TEMOA_SEARCH_LOG`; 71 test rows + 10 cron junk rows deleted — Entry 107
 - [x] Thin HTTP client vs. in-process CLI: server is a warm cache, CLI falls back — DEC-105; work order in MODERNIZATION.md
+- [x] CLI tests for `search` (`tests/test_cli.py`, temp vault) — Entry 108
+- [ ] One search function for CLI and server (MODERNIZATION step 3)
+- [ ] Server reloads index when files on disk change (step 4)
+- [ ] CLI tries server first, falls back in-process (step 5)
 - [x] Release v2.2.0 (Phase 0 harvester)
 
 ### Tunable Parameters
