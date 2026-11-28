@@ -10,6 +10,7 @@ This complements semantic search by catching exact mentions that might be
 diluted in document-level embeddings.
 """
 import logging
+import os
 import pickle
 from pathlib import Path
 from typing import List, Dict, Any, Optional
@@ -36,6 +37,9 @@ class BM25Index:
 
         self.bm25: Optional[BM25Okapi] = None
         self.documents: List[Dict[str, Any]] = []
+        # (mtime_ns, size) of both files when last loaded or saved; a long-lived
+        # process (the server) reloads when this no longer matches the disk
+        self._loaded_stamp: Optional[tuple] = None
 
         logger.info(f"BM25Index initialized at: {self.storage_dir}")
 
@@ -147,6 +151,8 @@ class BM25Index:
             if not self.load():
                 logger.warning("No BM25 index available")
                 return []
+        else:
+            self.reload_if_changed()
 
         # Tokenize query
         query_tokens = self.tokenize(query)
@@ -230,17 +236,39 @@ class BM25Index:
 
         return results
 
-    def save(self) -> None:
-        """Save BM25 index and metadata to disk."""
+    def _stamp(self) -> Optional[tuple]:
+        """(mtime_ns, size) of both index files, or None if either is missing."""
         try:
-            # Save BM25 object
-            with open(self.index_file, 'wb') as f:
-                pickle.dump(self.bm25, f)
+            a, b = self.index_file.stat(), self.metadata_file.stat()
+        except FileNotFoundError:
+            return None
+        return (a.st_mtime_ns, a.st_size, b.st_mtime_ns, b.st_size)
 
-            # Save document metadata
-            with open(self.metadata_file, 'wb') as f:
-                pickle.dump(self.documents, f)
+    def reload_if_changed(self) -> bool:
+        """Reload if another process rewrote the index files since we loaded.
 
+        Returns True if a new index was loaded. On a failed or inconsistent
+        load (a reindex mid-write), the current index stays in use.
+        """
+        stamp = self._stamp()
+        if stamp is None or stamp == self._loaded_stamp:
+            return False
+        logger.info("BM25 index changed on disk, reloading")
+        return self.load()
+
+    def save(self) -> None:
+        """Save BM25 index and metadata to disk.
+
+        Each file is written to a temp name and renamed into place, so a
+        reader never sees a half-written pickle.
+        """
+        try:
+            for path, obj in ((self.index_file, self.bm25), (self.metadata_file, self.documents)):
+                tmp = path.with_name(path.name + ".tmp")
+                with open(tmp, 'wb') as f:
+                    pickle.dump(obj, f)
+                os.replace(tmp, path)
+            self._loaded_stamp = self._stamp()
             logger.debug(f"BM25 index saved to {self.storage_dir}")
         except Exception as e:
             logger.error(f"Failed to save BM25 index: {e}")
@@ -250,27 +278,35 @@ class BM25Index:
         """
         Load BM25 index from disk.
 
+        Loads into locals and swaps in only when both files load and agree
+        (document count == corpus size), so a reload during a reindex keeps
+        the old index instead of a mismatched pair.
+
         Returns:
             True if loaded successfully, False otherwise
         """
-        if not self.index_file.exists() or not self.metadata_file.exists():
+        stamp = self._stamp()
+        if stamp is None:
             logger.debug("BM25 index files not found")
             return False
 
         try:
-            # Load BM25 object
             with open(self.index_file, 'rb') as f:
-                self.bm25 = pickle.load(f)
-
-            # Load document metadata
+                bm25 = pickle.load(f)
             with open(self.metadata_file, 'rb') as f:
-                self.documents = pickle.load(f)
-
-            logger.info(f"BM25 index loaded: {len(self.documents)} documents")
-            return True
+                documents = pickle.load(f)
         except Exception as e:
             logger.error(f"Failed to load BM25 index: {e}")
             return False
+
+        corpus_size = getattr(bm25, "corpus_size", len(documents))
+        if corpus_size != len(documents) or self._stamp() != stamp:
+            logger.warning("BM25 index files changed during load or disagree; keeping current index")
+            return False
+
+        self.bm25, self.documents, self._loaded_stamp = bm25, documents, stamp
+        logger.info(f"BM25 index loaded: {len(self.documents)} documents")
+        return True
 
     def exists(self) -> bool:
         """Check if BM25 index exists on disk."""
@@ -284,6 +320,7 @@ class BM25Index:
 
         self.bm25 = None
         self.documents = []
+        self._loaded_stamp = None
 
         logger.info("BM25 index cleared")
 

@@ -19,7 +19,7 @@ Making the server a warm cache for the CLI (DEC-105), following
 - [x] DEC-105: server is a warm cache; MODERNIZATION order revised
 - [x] CLI tests, `tests/test_cli.py` (Entry 108)
 - [x] Step 3: `search_core.run_search()` shared by CLI and server; parity tests
-- [ ] Step 4: server reloads its index when files on disk change
+- [x] Step 4: BM25 reloads when its files change (embeddings were never cached)
 - [ ] Step 5: CLI tries the server, falls back in-process
 - [ ] Step 6: Phase 1 (`caller`, `session`, log id returned by server)
 - [ ] Review candidates (`scripts/show_candidates.py`) (Philip)
@@ -38,5 +38,5 @@ None
 
 ## Next Session
 
-Step 4: server reloads its index when the index files on disk change
-(check mtimes per request in `_get_client` / `ClientCache`).
+Step 5: CLI asks the server first (short connect timeout, server URL from
+config), falls back in-process; parity tests run both ways.
