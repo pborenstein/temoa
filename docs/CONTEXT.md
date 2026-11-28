@@ -2,27 +2,27 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-11-28
-last_commit: 29f8791
-branch: test-log-isolation
+last_commit: a80a5a7
+branch: main
 ---
 
 # Current Context
 
 ## Current Focus
 
-`temoa search` now goes through the warm server (DEC-105, DEC-106). Next:
-search-quality Phase 1 on top of the server path, then cleanup.
+CLI plus warm server is done and documented (MODERNIZATION steps 1-7).
+Ranking order and candidate pool were changed without measurement; Phase 2
+judgments are what will measure them.
 
 ## Active Tasks
 
-- [x] MODERNIZATION steps 1-5 (Entries 107-109)
-- [x] CLI flags for tag, prop, file, exclude-path filters
-- [x] Step 6: Phase 1 identity columns; log id in output; `--session`, `temoa log --session`
+- [x] MODERNIZATION steps 1-7 (Entries 107-112)
+- [x] Search-quality Phase 1: caller, session, served_by, log id
+- [x] Ranking: final order = cross-encoder + time boost (`8256bd2`)
+- [x] Candidate pool: at least 100 (`search.candidate_pool`, `6128178`)
 - [ ] Phase 2: `judgments` table + `temoa judge <id>`; one step in temoa-search skill
-- [x] Step 7: UI leftovers removed; README, CLI, ARCHITECTURE, DEPLOYMENT, SEARCH-MECHANISMS rewritten
-- [x] Ranking: final order follows cross-encoder + time boost (`8256bd2`)
-- [x] Daily notes included by default, documented; `temoa archaeology` removed
-- [ ] Step 8: `--type` (and `--tag`/`--prop`) as pre-filters
+- [ ] Phase 3: `temoa eval`, compare candidate pool 30 vs 100 and the ranking change
+- [ ] Step 8: `--type` (and `--tag`/`--prop`) as pre-filters; lower priority now
 - [ ] Review candidates (`scripts/show_candidates.py`) (Philip)
 
 ## Blockers
@@ -33,14 +33,14 @@ None
 
 - Restart the server after any `.py` change, or the CLI falls back to ~4.5 s:
   `launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`. It runs this checkout
-- Branch `test-log-isolation`, not merged or pushed. nahuatl-frontmatter and
-  tlatecpana `main` each 1 ahead, unpushed
+- Served search ~0.5 s with the 100-candidate pool; server on `0.0.0.0` for LAN/Tailscale
 - Tests: `TEMOA_SEARCH_LOG` and `TEMOA_NO_SERVER` set in conftest; `test_cli.py`
   holds parity and server-path tests (`via_server` fixture)
-- Only BM25 is cached in memory; embeddings are read per query (~30 ms)
-- Real log: 505 rows, clean
+- Daily notes are included by default (documented; skill corrected)
+- Real log: 507 rows, clean; rows from 2026-11-28 on carry session ids
 
 ## Next Session
 
-Search-quality Phase 2: `judgments` table and `temoa judge <id>`, plus one
-step in the temoa-search skill.
+Search-quality Phase 2: `judgments` table keyed on the search id,
+`temoa judge <id> --used/--missed/--irrelevant`, plus one step in the
+temoa-search skill.

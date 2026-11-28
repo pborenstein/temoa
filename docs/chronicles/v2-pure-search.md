@@ -409,3 +409,15 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none
 
 **Files**: `8256bd2`, see commit
+
+## Entry 113: Candidate Pool of 100 (2026-11-28)
+
+**What**: Retrieval returns `max(search.candidate_pool, limit × 3)` candidates, `candidate_pool` defaulting to 100.
+
+**Why**: With `limit × 3` alone, `-n 4` gave the cross-encoder 12 notes; for "learning for its own sake" the note it scores 0.44 (second best) never reached it.
+
+**How**: `search_core.candidate_pool()`; configurable so Phase 3 can compare 30 against 100. Served search went from about 0.3 s to 0.5 s. Post-retrieval filters see the larger pool too, which makes step 8 less urgent
+
+**Decisions**: none
+
+**Files**: `6128178`, `a80a5a7`
