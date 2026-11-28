@@ -37,11 +37,20 @@ CREATE TABLE IF NOT EXISTS searches (
   score_p50     REAL,
   results       TEXT,
   pipeline_stages TEXT,
-  error         TEXT
+  error         TEXT,
+  caller        TEXT,
+  session       TEXT,
+  served_by     TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_timestamp ON searches(timestamp);
 CREATE INDEX IF NOT EXISTS idx_vault     ON searches(vault, timestamp);
 """
+
+# Columns added after the first schema; init() adds any that are missing.
+# caller: who asked ("cli", "http", or TEMOA_CALLER); session: the agent's
+# session id, matching its transcript; served_by: "server" or "local".
+_ADDED_COLUMNS = {"caller": "TEXT", "session": "TEXT", "served_by": "TEXT"}
+_POST_MIGRATION = "CREATE INDEX IF NOT EXISTS idx_session ON searches(session);"
 
 
 LOG_PATH_ENV = "TEMOA_SEARCH_LOG"
@@ -82,6 +91,12 @@ class SearchLog:
     async def init(self) -> None:
         async with self._conn() as conn:
             await conn.executescript(_SCHEMA)
+            cols = {r["name"] for r in await (await conn.execute("PRAGMA table_info(searches)")).fetchall()}
+            for name, sqltype in _ADDED_COLUMNS.items():
+                if name not in cols:
+                    await conn.execute(f"ALTER TABLE searches ADD COLUMN {name} {sqltype}")
+                    logger.info(f"Search log migrated: added column {name}")
+            await conn.executescript(_POST_MIGRATION)
         logger.info(f"Search log initialized: {self.path}")
 
     async def log_search(
@@ -98,7 +113,11 @@ class SearchLog:
         results: list[dict] = (),
         pipeline_stages: Optional[list[dict]] = None,
         error: Optional[str] = None,
-    ) -> None:
+        caller: Optional[str] = None,
+        session: Optional[str] = None,
+        served_by: Optional[str] = None,
+    ) -> int:
+        """Insert one search; returns its row id."""
         scores = [s for r in results if (s := _final_score(r)) is not None]
         top_score = max(scores) if scores else None
         score_p50 = statistics.median(scores) if len(scores) >= 2 else None
@@ -109,13 +128,13 @@ class SearchLog:
         ])
 
         async with self._conn() as conn:
-            await conn.execute(
+            cur = await conn.execute(
                 """
                 INSERT INTO searches
                   (timestamp, query, vault, mode, "limit", rerank, expand_query,
                    retrieval_ms, total_ms, result_count, top_score, score_p50,
-                   results, pipeline_stages, error)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   results, pipeline_stages, error, caller, session, served_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
@@ -133,8 +152,12 @@ class SearchLog:
                     results_json,
                     json.dumps(pipeline_stages) if pipeline_stages else None,
                     error,
+                    caller,
+                    session,
+                    served_by,
                 ),
             )
+            return cur.lastrowid
 
     async def get_stats(self) -> dict[str, Any]:
         async with self._conn() as conn:
@@ -172,10 +195,14 @@ class SearchLog:
             "timing": timing,
         }
 
-    async def recent(self, n: int = 20) -> list[dict[str, Any]]:
-        """Return the n most recent searches as plain dicts."""
+    async def recent(self, n: int = 20, session: Optional[str] = None) -> list[dict[str, Any]]:
+        """Return the n most recent searches as plain dicts, optionally for one session."""
         async with self._conn() as conn:
-            rows = await (await conn.execute(
-                "SELECT * FROM searches ORDER BY id DESC LIMIT ?", (n,)
-            )).fetchall()
+            if session:
+                cur = await conn.execute(
+                    "SELECT * FROM searches WHERE session = ? ORDER BY id DESC LIMIT ?", (session, n)
+                )
+            else:
+                cur = await conn.execute("SELECT * FROM searches ORDER BY id DESC LIMIT ?", (n,))
+            rows = await cur.fetchall()
         return [dict(r) for r in rows]

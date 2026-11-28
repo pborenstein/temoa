@@ -17,7 +17,8 @@ search-quality Phase 1 on top of the server path, then cleanup.
 
 - [x] MODERNIZATION steps 1-5 (Entries 107-109)
 - [x] CLI flags for tag, prop, file, exclude-path filters
-- [ ] Step 6: Phase 1 `caller`/`session` columns + migration; server returns log id, CLI prints it
+- [x] Step 6: Phase 1 identity columns; log id in output; `--session`, `temoa log --session`
+- [ ] Phase 2: `judgments` table + `temoa judge <id>`; one step in temoa-search skill
 - [ ] Step 7: remove UI leftovers; rewrite README, ARCHITECTURE.md, DEPLOYMENT.md
 - [ ] Step 8: `--type` (and `--tag`/`--prop`) as pre-filters
 - [ ] Review candidates (`scripts/show_candidates.py`) (Philip)
@@ -39,6 +40,5 @@ None
 
 ## Next Session
 
-Step 6: add `caller` and `session` columns to `search_log.py` with a
-migration for the existing table; `SearchOptions`/params carry them; the
-server returns the row id; the CLI prints it (text and `--json`).
+Choose between search-quality Phase 2 (`temoa judge`) and MODERNIZATION
+step 7 (cleanup: UI leftovers, README, ARCHITECTURE, DEPLOYMENT).

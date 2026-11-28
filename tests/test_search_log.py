@@ -117,3 +117,41 @@ def test_search_log_path_env_override(monkeypatch, tmp_path):
     override = tmp_path / "elsewhere.db"
     monkeypatch.setenv(LOG_PATH_ENV, str(override))
     assert search_log_path(tmp_path / "storage") == override
+
+
+OLD_SCHEMA = """
+CREATE TABLE searches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, query TEXT NOT NULL,
+  vault TEXT, mode TEXT, "limit" INTEGER, rerank INTEGER, expand_query INTEGER,
+  retrieval_ms INTEGER, total_ms INTEGER, result_count INTEGER, top_score REAL,
+  score_p50 REAL, results TEXT, pipeline_stages TEXT, error TEXT
+);
+INSERT INTO searches (timestamp, query) VALUES ('2026-01-01T00:00:00Z', 'old row');
+"""
+
+
+def test_init_migrates_old_table(log_path):
+    import sqlite3
+    with sqlite3.connect(log_path) as conn:
+        conn.executescript(OLD_SCHEMA)
+    log = SearchLog(log_path)
+    run(log.init())
+    run(log.init())  # migration is idempotent
+    with sqlite3.connect(log_path) as conn:
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(searches)")}
+        indexes = {r[1] for r in conn.execute("PRAGMA index_list(searches)")}
+    assert {"caller", "session", "served_by"} <= cols
+    assert "idx_session" in indexes
+    rows = run(log.recent(5))
+    assert [r["query"] for r in rows] == ["old row"]
+    assert rows[0]["caller"] is None
+
+
+def test_log_search_returns_id_and_stores_identity(search_log):
+    run(search_log.init())
+    first = run(search_log.log_search(query="a"))
+    second = run(search_log.log_search(query="b", caller="cli", session="s-1", served_by="server"))
+    assert second == first + 1
+    row = run(search_log.recent(1))[0]
+    assert row["id"] == second
+    assert (row["caller"], row["session"], row["served_by"]) == ("cli", "s-1", "server")

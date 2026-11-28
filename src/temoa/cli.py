@@ -131,9 +131,10 @@ def _split_repeated(values):
 @click.option('--bm25-only', is_flag=True, help='Use BM25 keyword search only')
 @click.option('--json', 'output_json', is_flag=True, help='Output as JSON')
 @click.option('--local', is_flag=True, help='Search in this process; skip the warm server (also TEMOA_NO_SERVER=1)')
+@click.option('--session', default=None, help='Session id for the search log (default: TEMOA_SESSION, then CLAUDE_CODE_SESSION_ID)')
 @click.option('--vault', default=None, type=click.Path(exists=True), help='Vault path (default: from config)')
 def search(query, limit, min_score, include_types, exclude_types, include_paths, exclude_paths,
-           include_files, exclude_files, include_tags, exclude_tags, include_props, exclude_props, hybrid, rerank, expand_query, time_boost, bm25_only, output_json, local, vault):
+           include_files, exclude_files, include_tags, exclude_tags, include_props, exclude_props, hybrid, rerank, expand_query, time_boost, bm25_only, output_json, local, session, vault):
     """Search the vault by meaning.
 
     Uses the warm server when it is running the same code, otherwise
@@ -174,6 +175,11 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
     def split_list(raw):
         return [t.strip() for t in raw.split(",") if t.strip()] if raw else []
 
+    # For the search log: who asked, and which agent session (links to its transcript)
+    import os
+    caller = os.environ.get("TEMOA_CALLER") or "cli"
+    session = session or os.environ.get("TEMOA_SESSION") or os.environ.get("CLAUDE_CODE_SESSION_ID") or None
+
     try:
         options = SearchOptions(
             limit=limit,
@@ -198,7 +204,8 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
         result_data = None
         if not local and not server_disabled():
             try:
-                result_data = search_via_server(config, query, options, vault=vault)
+                result_data = search_via_server(config, query, options, vault=vault,
+                                                caller=caller, session=session)
             except ServerUnavailable as e:
                 click.echo(f"temoa: searching locally ({e})", err=True)
 
@@ -212,15 +219,15 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
                 client, query, options,
                 config=config, vault_path=vault_path, vault_name=vault_name,
             )
-            result_data = {**outcome.response, "served_by": "local"}
-
             import asyncio as _asyncio
             from .search_log import SearchLog as _SearchLog, search_log_path as _search_log_path
             _log = _SearchLog(_search_log_path(storage_dir))
             _asyncio.run(_log.init())
-            _asyncio.run(_log.log_search(
-                **outcome.log_fields(query=query, vault=vault_name, options=options)
-            ))
+            log_id = _asyncio.run(_log.log_search(**outcome.log_fields(
+                query=query, vault=vault_name, options=options,
+                caller=caller, session=session, served_by="local",
+            )))
+            result_data = {**outcome.response, "served_by": "local", "log_id": log_id}
 
         results = result_data.get('results', [])
         original_query = query
@@ -230,12 +237,14 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
             click.echo(json.dumps(result_data, indent=2))
         else:
             search_mode_str = result_data.get('search_mode', 'semantic')
+            log_id = result_data.get('log_id')
+            id_str = f" [search {log_id}]" if log_id is not None else ""
             if expanded_query_str:
-                click.echo(f"\nSearch results for: {click.style(original_query, fg='cyan', bold=True)}")
+                click.echo(f"\nSearch results for: {click.style(original_query, fg='cyan', bold=True)}{id_str}")
                 click.echo(click.style(f"Expanded to: {expanded_query_str}", dim=True))
                 click.echo()
             else:
-                click.echo(f"\nSearch results for: {click.style(query, fg='cyan', bold=True)} ({search_mode_str})\n")
+                click.echo(f"\nSearch results for: {click.style(query, fg='cyan', bold=True)} ({search_mode_str}){id_str}\n")
 
             if not results:
                 click.echo("No results found.")
@@ -630,8 +639,9 @@ def vaults():
 @click.option("--recent", "-n", default=20, type=int, help="Show N most recent searches (default: 20)")
 @click.option("--stats", "show_stats", is_flag=True, help="Show aggregate stats instead of recent searches")
 @click.option("--detail", is_flag=True, help="Show ranked result paths for each search")
+@click.option("--session", default=None, help="Only searches from this session id")
 @click.option("--json", "output_json", is_flag=True, help="Output as JSON")
-def log(vault, recent, show_stats, detail, output_json):
+def log(vault, recent, show_stats, detail, session, output_json):
     """Show the search query log.
 
     \b
@@ -640,6 +650,7 @@ def log(vault, recent, show_stats, detail, output_json):
       temoa log --detail               # include ranked result paths
       temoa log --stats                # aggregate stats
       temoa log --recent 50 --json     # last 50 searches as JSON
+      temoa log --session "$CLAUDE_CODE_SESSION_ID"   # this session's searches
     """
     import asyncio
     from .config import Config
@@ -666,7 +677,7 @@ def log(vault, recent, show_stats, detail, output_json):
         await search_log.init()
         if show_stats:
             return await search_log.get_stats()
-        return await search_log.recent(recent)
+        return await search_log.recent(recent, session=session)
 
     try:
         data = asyncio.run(_run())
@@ -710,7 +721,10 @@ def log(vault, recent, show_stats, detail, output_json):
                 rt = row.get("retrieval_ms")
                 score_str = f"  top={top:.3f}" if top is not None else ""
                 rt_str = f"  {rt}ms" if rt is not None else ""
-                click.echo(f"{ts}  {click.style(q, fg='cyan')}  [{mode}, {n} results{score_str}{rt_str}]")
+                who = "/".join(x for x in (row.get("caller"), row.get("served_by")) if x)
+                who_str = f"  {who}" if who else ""
+                click.echo(f"{row.get('id', '?'):>5}  {ts}  {click.style(q, fg='cyan')}  "
+                           f"[{mode}, {n} results{score_str}{rt_str}]{click.style(who_str, dim=True)}")
                 if detail and row.get("results"):
                     try:
                         result_list = json.loads(row["results"])

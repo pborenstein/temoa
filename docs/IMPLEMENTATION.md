@@ -80,6 +80,8 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Search-quality plan: outcome logging, judged test set, eval — [SEARCH-QUALITY-PLAN.md](SEARCH-QUALITY-PLAN.md), Entry 104
 - [x] Plan Phase 0: transcript harvester (`scripts/harvest_transcripts.py`, `scripts/show_candidates.py`) — Entry 105
 - [ ] Review harvested candidates into judgments
+- [x] Search-quality Phase 1: `caller`, `session`, `served_by` columns (migration), log id printed and in `--json`, `--session`, `temoa log --session` — Entry 110
+- [ ] Search-quality Phase 2: `judgments` table + `temoa judge <id>`
 - [ ] Known-miss list: queries where temoa returned nothing but the answer was in the vault — collect as regression set (plan Phases 1–2)
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)

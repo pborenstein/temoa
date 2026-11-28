@@ -67,7 +67,7 @@ Revised 2026-11-27 after DEC-105.
 3. Extract one search function used by both CLI and server; the server's `/search` accepts every CLI option. Done: `search_core.py`.
 4. Server reloads its index when the files on disk change. Done: semantic search already re-reads embeddings each query (~30 ms on amoxtli); only the in-memory BM25 index went stale, and it now reloads when its files change.
 5. CLI client: try the server, fall back to in-process. Done: one `/search` request with an `X-Temoa-Fingerprint` header; a server running other code answers 409 and the CLI searches locally. Live: 0.4-0.7 s served vs 4.5 s local.
-6. Search-quality Phase 1 (`caller`, `session`, log id) on top of the client; fix CLI-path vs server-name vault logging.
+6. Search-quality Phase 1 (`caller`, `session`, log id) on top of the client; fix CLI-path vs server-name vault logging. Done (Entry 110).
 7. Remove UI leftovers; rewrite README, ARCHITECTURE.md, DEPLOYMENT.md.
 8. Make `--type` a pre-filter.
 

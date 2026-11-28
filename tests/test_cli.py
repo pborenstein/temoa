@@ -447,3 +447,81 @@ def test_falls_back_when_server_predates_fingerprints(via_server, monkeypatch):
     result = CliRunner().invoke(main, ["search", "compost", "--no-rerank", "--json"])
     assert json.loads(result.stdout)["served_by"] == "local"
     assert "different code; restart it" in result.stderr
+
+
+# --------------------------------------------------------------------------- #
+# Search identity in the log: caller, session, served_by, log_id (Phase 1)
+# --------------------------------------------------------------------------- #
+
+def row_by_id(path, log_id):
+    rows = asyncio.run(SearchLog(path).recent(50))
+    return next(r for r in rows if r["id"] == log_id)
+
+
+@pytest.fixture
+def no_session_env(monkeypatch):
+    for name in ("TEMOA_SESSION", "CLAUDE_CODE_SESSION_ID", "TEMOA_CALLER"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_local_search_identity(vault, isolated_search_log, no_session_env):
+    data = search("compost", "--no-rerank", "--session", "sess-local")
+    row = row_by_id(isolated_search_log, data["log_id"])
+    assert row["query"] == "compost"
+    assert (row["caller"], row["session"], row["served_by"]) == ("cli", "sess-local", "local")
+
+
+def test_served_search_identity(via_server, isolated_search_log, no_session_env):
+    data = search("compost", "--no-rerank", "--session", "sess-served")
+    assert data["served_by"] == "server"
+    row = row_by_id(isolated_search_log, data["log_id"])
+    assert (row["caller"], row["session"], row["served_by"]) == ("cli", "sess-served", "server")
+
+
+def test_session_from_claude_code_env(vault, isolated_search_log, no_session_env, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cc-123")
+    row = row_by_id(isolated_search_log, search("compost", "--no-rerank")["log_id"])
+    assert row["session"] == "cc-123"
+
+
+def test_temoa_session_beats_claude_code_env(vault, isolated_search_log, no_session_env, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cc-123")
+    monkeypatch.setenv("TEMOA_SESSION", "mine")
+    row = row_by_id(isolated_search_log, search("compost", "--no-rerank")["log_id"])
+    assert row["session"] == "mine"
+
+
+def test_no_session_is_null(vault, isolated_search_log, no_session_env):
+    row = row_by_id(isolated_search_log, search("compost", "--no-rerank")["log_id"])
+    assert row["session"] is None
+
+
+def test_temoa_caller_override(vault, isolated_search_log, no_session_env, monkeypatch):
+    monkeypatch.setenv("TEMOA_CALLER", "resonance")
+    row = row_by_id(isolated_search_log, search("compost", "--no-rerank")["log_id"])
+    assert row["caller"] == "resonance"
+
+
+def test_direct_http_caller_defaults_to_http(server, isolated_search_log):
+    resp = server.get("/search", params={"q": "compost", "rerank": "false"})
+    row = row_by_id(isolated_search_log, resp.json()["log_id"])
+    assert (row["caller"], row["served_by"]) == ("http", "server")
+
+
+def test_text_output_shows_search_id(vault, isolated_search_log, no_session_env):
+    result = CliRunner().invoke(main, ["search", "compost", "--no-rerank"])
+    assert result.exit_code == 0, result.output
+    last_id = asyncio.run(SearchLog(isolated_search_log).recent(1))[0]["id"]
+    assert f"[search {last_id}]" in result.stdout
+
+
+def test_log_command_shows_id_and_filters_by_session(vault, isolated_search_log, no_session_env):
+    a = search("compost", "--no-rerank", "--session", "log-a")["log_id"]
+    b = search("tailscale", "--no-rerank", "--session", "log-b")["log_id"]
+    result = CliRunner().invoke(main, ["log", "--session", "log-a"])
+    assert result.exit_code == 0, result.output
+    assert str(a) in result.stdout and "compost" in result.stdout
+    assert "tailscale" not in result.stdout
+    assert "cli/local" in result.stdout
+    data = json.loads(CliRunner().invoke(main, ["log", "--session", "log-b", "--json"]).stdout)
+    assert [r["id"] for r in data] == [b]

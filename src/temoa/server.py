@@ -341,6 +341,8 @@ async def search(
     time_boost: bool = Query(default=True),
     harness: bool = Query(default=False, description="Include per-result score breakdown"),
     pipeline_debug: bool = Query(default=False),
+    caller: str = Query(default="http", max_length=64, description="Who is asking, for the search log"),
+    session: Optional[str] = Query(default=None, max_length=128, description="Agent session id, for the search log"),
 ):
     config: Config = request.app.state.config
 
@@ -405,6 +407,11 @@ async def search(
     )
 
     search_log: SearchLog = request.app.state.search_log
-    await search_log.log_search(**outcome.log_fields(query=q, vault=vault_name, options=options))
+    log_id = await search_log.log_search(**outcome.log_fields(
+        query=q, vault=vault_name, options=options,
+        caller=caller, session=session, served_by="server",
+    ))
 
-    return JSONResponse(content=sanitize_unicode({**outcome.response, "served_by": "server"}))
+    return JSONResponse(content=sanitize_unicode({
+        **outcome.response, "served_by": "server", "log_id": log_id,
+    }))

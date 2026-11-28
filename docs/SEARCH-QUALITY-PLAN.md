@@ -78,6 +78,8 @@ Transcripts expire. Before building anything, write a read-only script that walk
 
 ### Phase 1: identify searches
 
+Done 2026-11-28 (Entry 110). Searches now go through the warm server (DEC-105), so "who asked" and "who answered" became two columns: `caller` (`cli`, `http`, or `TEMOA_CALLER`) and `served_by` (`server`, `local`). `session` defaults to `CLAUDE_CODE_SESSION_ID`, the same id as the transcript file, so harvested transcripts and log rows join on it.
+
 | Change | Where |
 |:-------|:------|
 | Add `caller` (`cli` or `server`) and `session` columns | `search_log.py` schema, with a migration |

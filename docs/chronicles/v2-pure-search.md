@@ -357,3 +357,21 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-106
 
 **Files**: `a97d96b`, `291342b`, `462c4a1`, `9e6c162`; tlatecpana `7944019`
+
+## Entry 110: Search-Quality Phase 1, Search Identity (2026-11-28)
+
+**What**: Every logged search records who asked, which session, and who answered, and the CLI prints the row id.
+
+**Why**: Phase 2 judgments key on the search id, and the harvester needs to join log rows to transcripts.
+
+**How**:
+- `search_log.py`: `caller`, `session`, `served_by` columns plus `idx_session`; `init()` adds missing columns to an existing table. `log_search()` returns the row id
+- Plan said `caller` = cli or server; with the warm server those are two questions, so `caller` (`cli`, `http`, `TEMOA_CALLER`) and `served_by` (`server`, `local`)
+- `session`: `--session`, else `TEMOA_SESSION`, else `CLAUDE_CODE_SESSION_ID`, which is the transcript's file name
+- Server takes `caller`/`session` params and returns `log_id`; CLI prints `[search N]` in the header and `log_id` in `--json`
+- `temoa log` shows id and caller/served_by; `--session` filters
+- Live: migration ran on restart (505 rows kept, backup taken); a search logged `cli`, this session's id, `server`; test row deleted
+
+**Decisions**: none
+
+**Files**: see commit

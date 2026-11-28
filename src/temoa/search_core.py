@@ -59,9 +59,14 @@ class SearchOutcome:
     total_ms: int
     stages: list
 
-    def log_fields(self, *, query: str, vault: str, options: SearchOptions) -> dict:
+    def log_fields(self, *, query: str, vault: str, options: SearchOptions,
+                   caller: Optional[str] = None, session: Optional[str] = None,
+                   served_by: Optional[str] = None) -> dict:
         """Keyword arguments for SearchLog.log_search()."""
         return dict(
+            caller=caller,
+            session=session,
+            served_by=served_by,
             query=query,
             vault=vault,
             mode=self.response["search_mode"],
