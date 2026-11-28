@@ -438,3 +438,17 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none
 
 **Files**: see commit; tlatecpana skill commit
+
+## Entry 115: Harvest Re-run and Import (2026-11-28)
+
+**What**: Re-harvested transcripts and imported the usable candidates as judgments under judge `harvest`. 25 searches are now judged.
+
+**How**:
+- Harvest: 122 searches in 22 transcripts (was 17 in 8). 49 from this session's testing excluded; of the other 73, 25 had a used or missed suggestion
+- Fixed the harvester for Phase 1's `[search N]` header (it was read as part of the query) and the new filter options; it records `log_id`
+- `scripts/import_harvest.py` matches candidates to log rows by query and time (24 of 25; the 25th is a shell loop), imports used/missed only, applies `temoa judge`'s path rules; a "missed" path the log shows was returned becomes "used" (output had been filtered)
+- Result: harvest 23 searches (25 used, 72 missed paths); agent 2 searches
+
+**Decisions**: harvested judgments kept under their own judge name, so eval can include or exclude them
+
+**Files**: `787093a`, see commit

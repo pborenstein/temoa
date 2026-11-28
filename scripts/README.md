@@ -10,6 +10,7 @@ Phase 0 of `docs/SEARCH-QUALITY-PLAN.md`: mine Claude Code transcripts for `temo
 |:-------|:-------------|
 | `harvest_transcripts.py` | Walks `~/.claude/projects/**/*.jsonl` (read-only), writes one JSONL row per search |
 | `show_candidates.py` | Prints the rows, one block per search |
+| `import_harvest.py` | Imports `used`/`missed` suggestions as judgments under judge `harvest` |
 
 ### Regenerate candidates
 
@@ -43,6 +44,16 @@ Each line: `suggested  rank  o= c= g=  path`, where `o` = opened by a later tool
 | `grep_only` | Not returned, surfaced by grep, never opened (hidden by default) |
 
 Header tags: `full` means Temoa's output was parsed as printed. `loose` means the agent piped it through grep or python first, so paths are whatever survived the filter and ranks may not be Temoa's.
+
+### Import as judgments
+
+```bash
+uv run python scripts/import_harvest.py --exclude-session <id-prefix> [--dry-run]
+```
+
+Turns `used` and `missed` suggestions into rows in the search log's `judgments` table, under judge `harvest`, so `temoa eval` can count them apart from agent and human judgments. Each candidate is matched to its search log row by exact query and a timestamp within 120 s (or its `log_id`). `unopened` suggestions are not imported: nothing is known about them. Used paths must be among the logged results; a `missed` path the log shows was returned becomes `used`. Rerunning replaces earlier `harvest` verdicts. Exclude sessions that were testing Temoa rather than using it.
+
+First import, 2026-11-28: 23 searches, 25 used and 72 missed paths.
 
 ### Limits
 

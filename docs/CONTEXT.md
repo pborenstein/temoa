@@ -23,7 +23,7 @@ judgments are what will measure them.
 - [x] Phase 2: `judgments` table, `temoa judge <id>`, skill step
 - [ ] Phase 3: `temoa eval`, compare candidate pool 30 vs 100 and the ranking change
 - [ ] Step 8: `--type` (and `--tag`/`--prop`) as pre-filters; lower priority now
-- [ ] Review candidates (`scripts/show_candidates.py`) (Philip)
+- [x] Harvest re-run: 122 searches; 23 imported as judgments under `harvest` (`scripts/import_harvest.py`)
 
 ## Blockers
 
@@ -41,6 +41,6 @@ None
 
 ## Next Session
 
-Let judgments accumulate (target ~30 judged searches; `temoa log` shows
-counts). Meanwhile, Phase 3 can be built: `temoa eval` replaying judged
-queries, reporting recall@10, MRR and flood rate per configuration.
+25 searches are judged (23 imported under judge `harvest`, 2 by the agent).
+Build Phase 3: `temoa eval` replaying judged queries, reporting recall@10,
+MRR and flood rate per configuration and per judge.
