@@ -4,8 +4,8 @@
 
 **Last Updated**: 2026-11-28
 **Project Status**: Search Quality Experimentation — Pure Search Engine
-**Current Version**: 2.2.0
-**Current Branch**: `test-log-isolation`
+**Current Version**: 2.3.0
+**Current Branch**: `main`
 
 ---
 
