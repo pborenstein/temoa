@@ -10,8 +10,9 @@ branch: main
 
 ## Current Focus
 
-Measuring with `temoa eval` (25 judged searches). Recall@10 is about 0.3:
-most relevant notes never reach the top 10. The misses are the problem.
+Miss analysis done (MISS-ANALYSIS.md): the cross-encoder scored titles only,
+and incremental reindex drops chunking. Settings built, defaults unchanged,
+waiting on Philip.
 
 ## Active Tasks
 
@@ -22,7 +23,8 @@ most relevant notes never reach the top 10. The misses are the problem.
 - [x] Phase 2: `judgments` table, `temoa judge <id>`, skill step
 - [x] Phase 3: `temoa eval` built; first run in SEARCH-QUALITY-PLAN.md (pool 100 not better; semantic > hybrid)
 - [ ] Hybrid advice in the skill: revisit when ~50 searches are judged
-- [ ] Misses: 7 searches score zero in every configuration; look at why
+- [x] Misses analyzed: two defects, settings `search.rerank_text`, `index.enable_chunking` (Entry 118)
+- [ ] Philip: turn on `search.rerank_text: content`? turn on `index.enable_chunking` and rebuild (36 min)?
 - [ ] Step 8: `--type` (and `--tag`/`--prop`) as pre-filters; lower priority now
 - [x] Harvest re-run: 122 searches; 23 imported as judgments under `harvest` (`scripts/import_harvest.py`)
 
@@ -43,6 +45,7 @@ None
 
 ## Next Session
 
-Study the misses: `temoa eval --detail` lists the 7 searches that score
-zero; for each, why the judged notes rank outside the top 10 (query wording,
-chunking, description, model). That picks the first measured change.
+Philip decides the two settings in MISS-ANALYSIS.md. If content reranking goes
+on: set it in config, restart the server, update docs' default columns and the
+timing (semantic ~0.6 s). A scratch chunked index is in this session's
+scratchpad (`chunked-index/`, `config-chunked.json`) if more evals are wanted.

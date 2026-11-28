@@ -102,6 +102,13 @@ Nothing is excluded by default; daily notes appear unless filtered out.
 
 `CrossEncoderReranker`, on by default, model `cross-encoder/ms-marco-MiniLM-L-6-v2`. The first-stage models embed query and note separately; the cross-encoder reads each (query, note) pair together and scores it, which captures relevance the separate embeddings miss. It scores every candidate in the pool (at most 100, or `limit` if that is larger), records `cross_encoder_score`, and sorts by it. It does not truncate; the limit is applied after time boost.
 
+What the cross-encoder reads is set by `search.rerank_text`:
+
+| Setting | Text scored | Notes |
+|:--------|:------------|:------|
+| `title` (default) | The result's `content` if it has one, else title and path | Semantic results have no content, so in semantic mode it scores title and path alone; in hybrid mode BM25 hits carry full text and semantic hits don't |
+| `content` | Title, description and the start of the note body, read from disk, cut to `search.rerank_text_chars` (default 1,000) | MRR 0.31 to about 0.43 in `temoa eval`; about 0.4 s more per semantic search. See [MISS-ANALYSIS.md](MISS-ANALYSIS.md) |
+
 The score is a raw logit with no fixed range:
 
 | Score | Meaning |
@@ -146,7 +153,7 @@ Until 2026-11-28, time boost re-sorted reranked results by boosted similarity, s
 
 ## Chunking
 
-Opt-in at index time (`--enable-chunking`); amoxtli is indexed with it (8,983 entries, 1,002 of them chunks). The models embed at most 512 tokens, about 2,500 characters, so without chunking the rest of a long note is invisible to semantic search.
+Opt-in at index time: `--enable-chunking`, or `index.enable_chunking: true` in the config, which `temoa reindex` also follows. Without the setting, every incremental reindex re-embeds changed notes unchunked, so chunking erodes; on 2026-11-28 only 177 of amoxtli's 2,929 long notes were still chunked (see [MISS-ANALYSIS.md](MISS-ANALYSIS.md)). The models embed at most 512 tokens, about 2,500 characters, so without chunking the rest of a long note is invisible to semantic search.
 
 | Setting | Default | Effect |
 |:--------|:--------|:-------|

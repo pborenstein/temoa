@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `search.rerank_text` (`title`, the default, or `content`) and `search.rerank_text_chars`: let the cross-encoder read the note instead of its title. `temoa eval --rerank-text` compares them
+- `index.enable_chunking`: default for chunking in `temoa index`, `temoa reindex` and `POST /reindex`; `--enable-chunking`/`--no-chunking` override. Incremental reindex had been dropping chunking from every changed note
+- `docs/MISS-ANALYSIS.md`: why relevant notes miss the top 10
+
+### Fixed
+
+- `scripts/import_harvest.py` no longer imports agent context files (`CLAUDE.md`, `clauding/memory/`) as missed answers
+
 ## [2.3.0] - 2026-11-28
 
 `temoa search` now goes through the warm server: about 0.3 s per search instead of 4.5 s, with the same results. Every search is logged with an id, the agent's session, and which side answered. Agents record which results helped with `temoa judge`, and `temoa eval` replays judged searches to measure ranking changes. The final order now follows the cross-encoder. The documentation is rewritten for agents using the CLI.

@@ -480,3 +480,17 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none
 
 **Files**: see commit
+
+## Entry 118: Miss Analysis; Two Defects (2026-11-28)
+
+**What**: Traced every judged-relevant note through the pipeline to see where it is lost. Found two defects, built a setting for each (defaults unchanged), measured both. Philip was asleep; nothing was pushed and no default changed.
+
+**Findings**:
+- The cross-encoder never read notes: semantic results carry no content, so `reranker.py` scored `title + path`. Hybrid mixed full text (BM25 hits) with titles. `search.rerank_text: content` reads title, description and the first `rerank_text_chars` (1,000) of the note. MRR 0.306 → 0.431 (semantic), hybrid recall@10 0.335 → 0.393. Cost about +0.4 s per semantic search; 500/1000/2000 chars measured
+- Incremental reindex drops chunking: only the CLI flag enabled it and cron doesn't pass it; 177 of 2,929 long notes still chunked. `index.enable_chunking` now sets the default for index, reindex and POST /reindex. A fully chunked scratch index (31,820 entries, 36 min) helped only together with content reranking
+- Harvested judgments included agent context files (`CLAUDE.md` ×5, `clauding/memory/` ×2); removed and excluded. 24 judged searches remain
+- Long eval runs with content reranking can exhaust MPS memory; run modes separately
+
+**Decisions**: none; recommendation in MISS-ANALYSIS.md waits on Philip
+
+**Files**: `2386c7f`, `8ed2808`, see commit

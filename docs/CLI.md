@@ -184,11 +184,14 @@ Runs every judged search's query again, in this process, against the current ind
 |:-------|:-------|
 | `--mode` | `semantic`, `hybrid`, or `both` (default); each is a row |
 | `--pool N` | Candidate pool to test; repeat to compare. `0` means `limit × 3` (the default); `100` was the floor tried on 2026-11-28. Default: the config |
+| `--rerank-text title\|content` | What the cross-encoder reads; repeat to compare. Default: the config |
 | `--rerank` / `--no-rerank`, `--time-boost` / `--no-time-boost` | Apply to every row |
 | `--judge NAME` | Count only this judge's verdicts (`agent`, `harvest`, `philip`); repeatable |
 | `--detail` | Per search: recall, reciprocal rank, and the rank of each relevant note (`-` when outside the top 10) |
 
-A run over 25 searches and four configurations takes about two minutes. Treat differences smaller than a few relevant notes as noise until there are more judged searches.
+A run over 25 searches and four configurations takes about two minutes. Treat differences smaller than a few relevant notes as noise until there are more judged searches. A long run with content reranking can exhaust GPU memory (`MPS backend out of memory`); run one `--mode` at a time.
+
+To evaluate a different index without touching the live one, point `TEMOA_CONFIG_PATH` at a config whose `index_path` is elsewhere, and `TEMOA_SEARCH_LOG` at the real search log, which holds the judgments.
 
 ## temoa log
 
@@ -211,4 +214,4 @@ Each line shows the search id, local time, query, mode, result count, top score,
 
 `reindex` falls back to a full build when no index exists. `--log-format` prints one timestamped line, for cron logs. A running server picks up either command's output on its next search; it does not need a restart.
 
-Both take `--model`, `--enable-chunking`, `--chunk-size` (2000), `--chunk-overlap` (400) and `--chunk-threshold` (4000). `--force` overwrites an index that belongs to a different vault; it exists to recover from a misconfigured `index_path`.
+Both take `--model`, `--enable-chunking`/`--no-chunking` (default: `index.enable_chunking` in the config, else off), `--chunk-size` (2000), `--chunk-overlap` (400) and `--chunk-threshold` (4000). `--force` overwrites an index that belongs to a different vault; it exists to recover from a misconfigured `index_path`.

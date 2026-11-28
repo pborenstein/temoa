@@ -54,6 +54,9 @@ Temoa reads the first config it finds: `$TEMOA_CONFIG_PATH`, `~/.config/temoa/co
 | `index_path` | `<vault>/.temoa` | Where the default vault's index and search log live |
 | `vaults` | the default vault only | List of `{name, path, model, is_default}` for more vaults |
 | `search.hybrid_enabled` | `false` | Make hybrid the default mode |
+| `search.rerank_text` | `title` | What the cross-encoder reads: `title`, or `content` (title, description, start of the note) |
+| `search.rerank_text_chars` | 1000 | Characters of note text for `rerank_text: content` |
+| `index.enable_chunking` | `false` | Chunk long notes in `temoa index`, `temoa reindex` and `POST /reindex`; flags override |
 | `search.candidate_pool` | 0 | Minimum candidates retrieved for filtering and reranking; the pool is the larger of this and 3 × `--limit` |
 | `search.time_decay` | `{enabled: true, half_life_days: 90, max_boost: 0.2}` | Recency boost |
 | `server.client_cache_size` | 3 | Vaults the server keeps loaded at once |

@@ -23,6 +23,7 @@ Every document in `docs/`, grouped by what a reader is trying to do. The project
 |:---------|:-------|
 | [SEARCH-QUALITY-PLAN.md](SEARCH-QUALITY-PLAN.md) | Recording whether results helped: search identity, judgments, eval |
 | [MODERNIZATION.md](MODERNIZATION.md) | Moving from the phone-era web app to CLI plus warm server, in order |
+| [MISS-ANALYSIS.md](MISS-ANALYSIS.md) | Why relevant notes miss the top 10; the two defects found and the recommended settings |
 | [ZEITGEIST-INTEGRATION.md](ZEITGEIST-INTEGRATION.md) | Design notes: zeitgeist snapshots as search signal |
 | [RESEARCH-NOTES.md](RESEARCH-NOTES.md) | External tools and papers, with ideas worth trying |
 

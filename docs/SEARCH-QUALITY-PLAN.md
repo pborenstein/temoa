@@ -128,6 +128,8 @@ Run it before and after one change. This is the methodology already in IMPLEMENT
 
 ### Phase 4: first measured change
 
+2026-11-28: the miss analysis ([MISS-ANALYSIS.md](MISS-ANALYSIS.md)) found that the cross-encoder scored titles only and that incremental reindex drops chunking. Content reranking is the recommended first change; it is built as `search.rerank_text` and waits on Philip's decision.
+
 Candidates already on the list, in the order the example suggests:
 
 1. Position-aware reranker blending (qmd's ratio by rank), aimed at BM25 floods.
