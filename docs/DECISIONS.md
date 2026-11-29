@@ -557,3 +557,29 @@ Strip temoa to a pure search engine:
 **See Also**: Chronicle Entry 109, DEC-105
 
 ---
+
+## DEC-107: Cross-Encoder Reads Note Text; Chunked Index (2026-11-28)
+
+**Status**: Accepted for amoxtli (config); code defaults unchanged
+
+**Context**:
+- The miss analysis (MISS-ANALYSIS.md) found the cross-encoder scored title and path only in semantic mode, and incremental reindex had stopped chunking long notes (177 of 2,929 chunked)
+- `temoa eval` on 24 judged searches: content reranking raised MRR from 0.306 to about 0.43; chunking helped only together with it
+
+**Decision**:
+1. amoxtli config sets `search.rerank_text: content` (title, description, first 1,000 characters) and `index.enable_chunking: true`
+2. Code defaults stay `title` and off, so other vaults and tests keep the old behavior until measured
+3. The index is rebuilt with chunking; incremental reindex chunks changed notes and replaces every entry of a changed note
+
+**Alternatives considered**:
+- Change the code defaults: deferred; 24 judgments are suggestive, not conclusive
+- 2,000 or 500 characters of rerank text: 2,000 adds 0.2 s for no gain; 500 loses part of it
+
+**Consequences**:
+- Served search ~0.7 s semantic, ~1.5 s hybrid (was ~0.3 s); index ~3.5x larger
+- Cron reindex runs take a few seconds longer per changed long note
+- Re-measure as judgments accumulate; revert with the two config keys
+
+**See Also**: MISS-ANALYSIS.md, Entries 118-119
+
+---
