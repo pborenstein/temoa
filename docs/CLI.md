@@ -8,6 +8,7 @@
 |:--------|:-------------|
 | `temoa search QUERY` | Search the vault by meaning |
 | `temoa judge ID` | Record which results of a search helped |
+| `temoa review sheet` / `record` | Grade judged searches in Obsidian, as judge `philip` |
 | `temoa eval` | Replay judged searches and score the ranking |
 | `temoa log` | Show logged searches, or aggregate stats with `--stats` |
 | `temoa reindex` | Index new and modified files, drop deleted ones |
@@ -17,7 +18,7 @@
 | `temoa config` | Show the loaded configuration |
 | `temoa vaults` | List configured vaults and their models |
 
-Every command that reads a vault takes `--vault PATH`; without it, the default vault from the config is used.
+Every command that reads a vault, except `temoa review`, takes `--vault PATH`; without it, the default vault from the config is used.
 
 ## temoa search
 
@@ -167,6 +168,31 @@ Paths are vault-relative; an absolute path inside the vault, or one starting wit
 $ temoa judge 642 --used "L/about learning.md" --missed "Daily/2026/06-June/2026-06-13-Sa.md"
 search 642 (learning for its own sake): recorded 1 used, 1 missed
 ```
+
+## temoa review
+
+For a person checking the agents' judgments. No paths to type: grading happens in a note in Obsidian.
+
+| Step | What happens |
+|:-----|:-------------|
+| `temoa review sheet` | Writes `Utilities/temoa-review.md` in the vault (`Utilities/` is not indexed). One section per search other judges marked and you haven't: the query, then a checkbox per note, its top 5 results plus every note another judge marked, with no verdicts shown |
+| Grade in Obsidian | Tick relevant notes. Under **Missed**, link relevant notes that aren't listed (`[[` autocompletes). Tick **None of these** if nothing listed is relevant. A section with nothing ticked and no links is skipped |
+| `temoa review record` | Records the marks under judge `philip`, then prints agreement with the agent and harvest verdicts and lists each disagreement |
+
+How marks become verdicts:
+
+| Mark | Note returned by the search | Note not returned |
+|:-----|:----------------------------|:------------------|
+| Ticked, or linked under Missed | `used` | `missed` (found by `other`) |
+| Left empty | `irrelevant` | Nothing recorded; counted as a disagreement if another judge called it relevant |
+
+| Option | Effect |
+|:-------|:-------|
+| `sheet --all` | Include searches you've already graded |
+| `sheet --force` | Replace an existing sheet |
+| `record --dry-run` | Report without recording |
+
+`record` checks every link first; a link that names no note, or a name several notes share, stops it before anything is written. Recording again replaces your earlier verdicts on the same notes.
 
 ## temoa eval
 

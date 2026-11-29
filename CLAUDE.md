@@ -57,12 +57,13 @@ temoa/
 │   ├── TESTING.md        # Test baseline, known failures
 │   └── DEPLOYMENT.md     # Launchd service setup
 ├── src/temoa/            # Temoa source code
-│   ├── cli.py            # Click CLI — 8 commands
+│   ├── cli.py            # Click CLI
 │   ├── server_client.py  # CLI side of the warm server; fallback rules
 │   ├── fingerprint.py    # Code fingerprint shared by CLI and server
 │   ├── server.py         # FastAPI app, endpoints, lifespan
 │   ├── search_core.py    # run_search(): the one search path
 │   ├── pipeline.py       # Composable post-retrieval pipeline
+│   ├── review.py         # Review sheet: grade judged searches in Obsidian
 │   ├── server_filters.py # Filter functions (type, tag, property, path, file)
 │   ├── synthesis.py      # SynthesisClient wrapper, hybrid search
 │   ├── engine/           # Embedding engine (pipeline, models, store, chunking)
@@ -104,7 +105,7 @@ See `docs/IMPLEMENTATION.md` and `docs/CONTEXT.md` for current status.
 
 ### Test Baseline
 
-Run `uv run pytest`. Current: 296 passed, 0 failed, 0 skipped.
+Run `uv run pytest`. Current: 306 passed, 0 failed, 0 skipped.
 
 ---
 

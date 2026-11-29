@@ -584,6 +584,141 @@ def vaults():
         sys.exit(1)
 
 
+REVIEW_SHEET = Path("Utilities") / "temoa-review.md"  # Utilities/ is not indexed
+
+
+def _review_context():
+    """(vault root, search log) for the review commands."""
+    from .config import Config
+    from .search_log import SearchLog, search_log_path
+
+    config = Config()
+    log_path = search_log_path(config.storage_dir)
+    if not log_path.exists():
+        raise click.ClickException(f"no search log at {log_path}")
+    return config.vault_path.expanduser().resolve(), log_path, SearchLog(log_path)
+
+
+@main.group()
+def review():
+    """Grade judged searches in Obsidian, as judge "philip".
+
+    \b
+    temoa review sheet    # write Utilities/temoa-review.md in the vault
+    (tick relevant notes in Obsidian, link missed ones)
+    temoa review record   # store the marks, compare with the agents
+    """
+
+
+@review.command("sheet")
+@click.option("--all", "include_done", is_flag=True, help="Include searches you have already graded")
+@click.option("--force", is_flag=True, help="Overwrite an existing sheet")
+def review_sheet(include_done, force):
+    """Write the review sheet: searches other judges marked, unlabeled."""
+    import sqlite3
+    from datetime import date
+    from .review import build_sheet, returned_paths
+
+    vault, log_path, _ = _review_context()
+    sheet = vault / REVIEW_SHEET
+    if sheet.exists() and not force:
+        raise click.ClickException(
+            f"{REVIEW_SHEET} already exists; run 'temoa review record' first, or --force to replace it")
+
+    db = sqlite3.connect(log_path)
+    db.row_factory = sqlite3.Row
+    done = {r[0] for r in db.execute("SELECT DISTINCT search_id FROM judgments WHERE judge = 'philip'")}
+    rows = []
+    for (sid,) in db.execute(
+            "SELECT DISTINCT search_id FROM judgments WHERE judge != 'philip' ORDER BY search_id").fetchall():
+        if sid in done and not include_done:
+            continue
+        search = db.execute("SELECT * FROM searches WHERE id = ?", (sid,)).fetchone()
+        judged = {r[0] for r in db.execute(
+            "SELECT path FROM judgments WHERE search_id = ? AND judge != 'philip'", (sid,))}
+        rows.append({"search_id": sid, "query": search["query"],
+                     "returned": returned_paths(dict(search)), "judged": judged})
+    db.close()
+    if not rows:
+        click.echo("Nothing to review: every judged search is already graded (--all to redo).")
+        return
+
+    sheet.parent.mkdir(parents=True, exist_ok=True)
+    sheet.write_text(build_sheet(rows, vault, date.today().isoformat()), encoding="utf-8")
+    click.echo(f"Wrote {REVIEW_SHEET} with {len(rows)} searches. Open it in Obsidian, then run 'temoa review record'.")
+
+
+@review.command("record")
+@click.option("--dry-run", is_flag=True, help="Report without recording")
+def review_record(dry_run):
+    """Store the sheet's marks as "philip" judgments and compare with the others."""
+    import asyncio
+    import sqlite3
+    from .review import LinkResolver, agreement, judgments_from, parse_sheet, returned_paths
+
+    vault, log_path, search_log = _review_context()
+    sheet = vault / REVIEW_SHEET
+    if not sheet.exists():
+        raise click.ClickException(f"no {REVIEW_SHEET}; run 'temoa review sheet' first")
+
+    db = sqlite3.connect(log_path)
+    db.row_factory = sqlite3.Row
+    resolver = LinkResolver(vault)
+    totals = {"both_relevant": 0, "both_irrelevant": 0, "only_them": 0, "only_me": 0}
+    to_record, problems, skipped, disagreements = [], [], 0, []
+    for g in parse_sheet(sheet.read_text(encoding="utf-8")):
+        if not g.graded:
+            skipped += 1
+            continue
+        search = db.execute("SELECT * FROM searches WHERE id = ?", (g.search_id,)).fetchone()
+        if search is None:
+            problems.append(f"search {g.search_id}: not in the search log")
+            continue
+        judgments, probs = judgments_from(g, set(returned_paths(dict(search))), resolver)
+        problems += probs
+        to_record.append((g.search_id, judgments))
+        others = {}
+        for r in db.execute("SELECT path, verdict FROM judgments WHERE search_id = ? AND judge != 'philip'",
+                            (g.search_id,)):
+            # any other judge calling it relevant counts as relevant
+            if r["verdict"] != "irrelevant" or r["path"] not in others:
+                others[r["path"]] = "irrelevant" if r["verdict"] == "irrelevant" else "relevant"
+        for k, v in agreement(g, others).items():
+            totals[k] += v
+        mine = set(g.relevant)
+        for p, theirs in others.items():
+            if theirs == "relevant" and p in g.not_relevant:
+                disagreements.append(f"search {g.search_id}: they said relevant, you didn't: {p}")
+            elif theirs == "irrelevant" and p in mine:
+                disagreements.append(f"search {g.search_id}: you said relevant, they didn't: {p}")
+    db.close()
+
+    if problems:
+        for p in problems:
+            click.echo(p, err=True)
+        raise click.ClickException("nothing recorded; fix the links above and run again")
+
+    if not dry_run:
+        async def _write():
+            await search_log.init()
+            for sid, judgments in to_record:
+                if judgments:
+                    await search_log.judge(sid, judgments, judge="philip")
+        asyncio.run(_write())
+
+    n = sum(len(j) for _, j in to_record)
+    verb = "Would record" if dry_run else "Recorded"
+    click.echo(f"{verb} {n} judgments for {len(to_record)} searches ({skipped} skipped).")
+    compared = sum(totals.values())
+    if compared:
+        agree = totals["both_relevant"] + totals["both_irrelevant"]
+        click.echo(f"\nAgreement with agent and harvest verdicts on {compared} notes: {agree} ({agree / compared:.0%})")
+        click.echo(f"  both relevant {totals['both_relevant']}, both irrelevant {totals['both_irrelevant']}, "
+                   f"only they said relevant {totals['only_them']}, only you said relevant {totals['only_me']}")
+        for d in disagreements:
+            click.echo(f"  {d}")
+
+
 @main.command("judge")
 @click.argument("search_id", type=int)
 @click.option("--used", multiple=True, metavar="PATH", help="Returned by the search and useful; repeat for each path")
