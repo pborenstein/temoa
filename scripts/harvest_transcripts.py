@@ -44,6 +44,26 @@ VALUE_OPTS = {"--limit", "-n", "--min-score", "-s", "--type", "-t",
               "--file", "--exclude-file", "--tag", "--exclude-tag", "--prop",
               "--exclude-prop", "--session"}
 STOP_TOKENS = {"|", "||", ";", "&&", "&", ">", ">>", "<", "2>", ">&", "(", ")"}
+TERM_STOP = {"the", "and", "for", "with", "from", "that", "this", "what", "how", "why",
+             "who", "did", "does", "was", "are", "you", "your", "our", "its"}
+
+
+def terms(text):
+    """Lowercase words of three or more characters, minus common ones."""
+    return {t for t in re.findall(r"[a-z0-9]+", text.lower())
+            if len(t) > 2 and t not in TERM_STOP}
+
+
+def grep_matches_query(grep_text, query):
+    """Was this grep looking for what the search was? A grep for something
+    else (`^repo:` after a genealogy search) surfaces paths that aren't
+    misses. Needs one shared term. A grep on the query's own words can still
+    surface noise (an agent greps "sponsor", reads the hits, rejects them);
+    review rejections in import_harvest.py cover that."""
+    q = terms(query or "")
+    if not q:
+        return True
+    return bool(q & terms(grep_text))
 
 
 class Vault:
@@ -229,13 +249,19 @@ def harvest_transcript(path, vault, window):
             if paths:
                 sections = [(None, None, list(dict.fromkeys(paths)), None)]
 
-        # Paths the same command's grep/find printed alongside the search
-        same_call_grep = set()
+        # (what the grep looked for, paths it printed); matched to each
+        # search's query below. The same command's grep/find comes first,
+        # with the search queries taken out of its text.
+        greps = []
         if SEARCHY_RE.search(command):
-            same_call_grep = set(vault.find(leftover))
+            grep_text = command
+            for q, _ in queries:
+                if q:
+                    grep_text = grep_text.replace(q, " ")
+            greps.append((grep_text, set(vault.find(leftover))))
 
         # Following tool calls, up to the window or the next search
-        opened, cited, surfaced = set(), set(), set(same_call_grep)
+        opened, cited = set(), set()
         n = 0
         in_turn = True
         for later in events[idx + 1:]:
@@ -258,13 +284,17 @@ def harvest_transcript(path, vault, window):
                     break
                 continue
             opened.update(vault.find(json.dumps(later["input"], ensure_ascii=False)))
-            if later["name"] in ("Grep", "Glob") or \
-                    (later["name"] == "Bash" and SEARCHY_RE.search(later_cmd)):
-                surfaced.update(vault.find(later["result"]))
+            if later["name"] in ("Grep", "Glob"):
+                greps.append((json.dumps(later["input"], ensure_ascii=False),
+                              set(vault.find(later["result"]))))
+            elif later["name"] == "Bash" and SEARCHY_RE.search(later_cmd):
+                greps.append((later_cmd, set(vault.find(later["result"]))))
 
         for i, (query, mode, returned, log_id) in enumerate(sections):
             cmd_query, flags = queries[i] if i < len(queries) else (None, [])
             returned = [p for p in returned if p]
+            surfaced = {p for text, paths in greps
+                        if grep_matches_query(text, query or cmd_query) for p in paths}
             candidates = []
             for rank, p in enumerate(returned, 1):
                 hit = p in opened or p in cited

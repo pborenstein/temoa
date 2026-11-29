@@ -122,7 +122,7 @@ Afterwards: harvest 19 searches, 25 used and 42 missed paths; agent 2 searches. 
 | hybrid | title | 0.298 / 0.328 | 0.369 / 0.370 |
 | hybrid | content | 0.408 / 0.400 | 0.526 / 0.442 |
 
-The noise had lowered every number but did not change which configuration wins. A harvester fix for the first two patterns is open: ignore files read in the search's own command, and require more than one query term for grep-found misses.
+The noise had lowered every number but did not change which configuration wins. Harvester fix, same night: grep output counts toward a search only when the grep shares a term with its query (the search's own query text is taken out of a combined command first). On the current transcripts this drops 4 of the 23 rejected (MIMEO, TEMOA, HOA letter, condo note) and 1 kept judgment ("Bush trails" for the hypertext query; it stays in the log, since reimporting never deletes). Requiring two shared terms was tried and dropped: it rejects real misses found by grepping a name (`josiah` after "Josiah reform"), and it would not have caught the sponsor case, whose grep also searched `write the docs`. An agent that greps the query's own words, reads the hits and rejects them looks the same as one that found a miss; review rejections cover that.
 
 ## What remains
 

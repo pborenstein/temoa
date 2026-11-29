@@ -168,3 +168,33 @@ def test_json_log_id():
 def test_new_filter_options_are_not_the_query():
     cmd = 'temoa search --path L/Formulations/ --tag recipes --prop author=x "real query" --json'
     assert harvest.command_queries(cmd)[0][0] == "real query"
+
+
+def test_grep_for_something_else_is_not_a_miss(tmp_path, vault):
+    """Paths a grep printed count toward a search only when the grep shares
+    a term with its query."""
+    records = [
+        call("t1", "Bash", {"command": 'temoa search "Josiah reform" --hybrid'}),
+        result("t1", SEARCH_OUTPUT),
+        call("t2", "Bash", {"command": "grep -l '^repo:' L/*.md"}),
+        result("t2", "L/altar to siddur.md\nL/unrelated.md"),
+        call("t3", "Read", {"file_path": "/vault/L/altar to siddur.md"}),
+        result("t3", "..."),
+    ]
+    rows = harvest.harvest_transcript(write_transcript(tmp_path, records), vault, 5)
+    verdicts = {c["path"]: c["suggested"] for c in rows[0]["candidates"]}
+    assert verdicts["L/altar to siddur.md"] == "context"
+    assert "L/unrelated.md" not in verdicts
+
+
+def test_same_command_grep_ignores_the_query_text(tmp_path, vault):
+    """The query in the same command doesn't make that command's grep match."""
+    records = [
+        call("t1", "Bash", {"command": 'temoa search "Josiah reform" --hybrid; grep -l "^repo:" L/*.md'}),
+        result("t1", SEARCH_OUTPUT + "\nL/altar to siddur.md\n"),
+        call("t2", "Read", {"file_path": "/vault/L/altar to siddur.md"}),
+        result("t2", "..."),
+    ]
+    rows = harvest.harvest_transcript(write_transcript(tmp_path, records), vault, 5)
+    verdicts = {c["path"]: c["suggested"] for c in rows[0]["candidates"]}
+    assert verdicts["L/altar to siddur.md"] == "context"
