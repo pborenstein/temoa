@@ -696,3 +696,36 @@ def test_json_results_carry_no_internal_text(vault, extra, monkeypatch):
     data = search("sourdough starter", "--min-score", "0", *extra)
     assert data["results"]
     assert all("content" not in r and "rerank_text" not in r for r in data["results"])
+
+
+def _write_config(tmp_path, **extra):
+    vault_path = tmp_path / "vault"
+    vault_path.mkdir()
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({
+        "vault_path": str(vault_path),
+        "default_model": "all-MiniLM-L6-v2",
+        **extra,
+    }))
+    return vault_path, config_path
+
+
+def test_vaults_lists_configured_vaults(tmp_path, monkeypatch):
+    vault_path, config_path = _write_config(tmp_path, vaults=[
+        {"name": "main", "path": "~/Obsidian/main", "is_default": True},
+        {"name": "books", "path": "~/Obsidian/books", "model": "all-mpnet-base-v2"},
+    ])
+    monkeypatch.setenv("TEMOA_CONFIG_PATH", str(config_path))
+    result = CliRunner().invoke(main, ["vaults"])
+    assert result.exit_code == 0, result.output
+    assert "main: ~/Obsidian/main (model: all-MiniLM-L6-v2) (default)" in result.output
+    assert "books: ~/Obsidian/books (model: all-mpnet-base-v2)" in result.output
+    assert "books: ~/Obsidian/books (model: all-mpnet-base-v2) (default)" not in result.output
+
+
+def test_vaults_without_vaults_array_uses_vault_path(tmp_path, monkeypatch):
+    vault_path, config_path = _write_config(tmp_path)
+    monkeypatch.setenv("TEMOA_CONFIG_PATH", str(config_path))
+    result = CliRunner().invoke(main, ["vaults"])
+    assert result.exit_code == 0, result.output
+    assert f"vault: {vault_path} (model: all-MiniLM-L6-v2) (default)" in result.output

@@ -558,18 +558,16 @@ def vaults():
 
     try:
         cfg = Config()
-        vault_list = cfg.vaults
-
-        if not vault_list:
-            click.echo("No vaults configured.")
-            return
+        vault_list = cfg.get_all_vaults()
+        default_name = cfg.get_default_vault().get('name')
 
         click.echo("\nConfigured vaults:\n")
         for v in vault_list:
             name = v.get('name', 'unnamed')
             path = v.get('path', 'unknown')
             model = v.get('model', cfg.default_model)
-            click.echo(f"  {click.style(name, fg='green')}: {path} (model: {model})")
+            marker = " (default)" if name == default_name else ""
+            click.echo(f"  {click.style(name, fg='green')}: {path} (model: {model}){marker}")
         click.echo()
 
     except Exception as e:
