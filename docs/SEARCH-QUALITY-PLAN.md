@@ -128,7 +128,22 @@ Run it before and after one change. This is the methodology already in IMPLEMENT
 
 ### Phase 4: first measured change
 
-2026-11-28: the miss analysis ([MISS-ANALYSIS.md](MISS-ANALYSIS.md)) found that the cross-encoder scored titles only and that incremental reindex drops chunking. Content reranking is the recommended first change; it is built as `search.rerank_text` and waits on Philip's decision.
+2026-11-28: the miss analysis ([MISS-ANALYSIS.md](MISS-ANALYSIS.md)) found that the cross-encoder scored titles only and that incremental reindex drops chunking. Both were turned on for amoxtli the same day (DEC-107, Entry 119): `search.rerank_text: content`, `index.enable_chunking: true`.
+
+**Baseline, live chunked index, 2026-11-28 23:00.** 24 judged searches (22 harvest, 2 agent); pool `limit × 3`, reranking and time boost on. Run with `--rerank-text title --rerank-text content`, one mode per run:
+
+| Mode | Cross-encoder reads | recall@10 | MRR | Searches with nothing found |
+|:-----|:--------------------|:----------|:----|:----------------------------|
+| semantic | title | 0.301 | 0.344 | 6 |
+| semantic | content (live setting) | 0.389 | 0.422 | 5 |
+| hybrid | title | 0.298 | 0.328 | 9 |
+| hybrid | content (live setting) | 0.408 | 0.400 | 5 |
+
+- Semantic matches the scratch chunked index in MISS-ANALYSIS.md exactly. Hybrid is higher than on the scratch index (content 0.380 / 0.366 there); the vault changed during the day and BM25 was rebuilt on the live index, so the gain has no single cause
+- With content reranking, hybrid now leads semantic on recall@10 and trails on MRR. On the first run (Phase 3, titles only) semantic led on both. Input for the skill's hybrid advice at ~50 judged searches
+- The same five searches find nothing in either mode: 447 (fonts, typography), 478 (diaspora synagogue, Philo), 479 (Parthian Jews), 559 (Write the Docs sponsor), 629 (my career)
+
+Compare later changes against the content rows.
 
 Candidates already on the list, in the order the example suggests:
 
