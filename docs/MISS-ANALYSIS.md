@@ -127,3 +127,13 @@ The noise had lowered every number but did not change which configuration wins. 
 ## What remains
 
 Even the best configuration finds nothing relevant for 5 of 24 searches. Of the missed notes that fall outside the 30 semantic candidates, 15 are in BM25's top 30; hybrid search with content reranking recovers some of those. The rest share no wording and little meaning with the query as the agent phrased it, which no ranking change will fix.
+
+After the 2026-11-28 review, 3 of 21 searches find nothing, each with one relevant note, all short and sharing no query terms:
+
+| Search | Relevant note | Semantic rank | Hybrid rank |
+|:-------|:--------------|:--------------|:------------|
+| 478 diaspora synagogue proseuche Philo | "Changes in three editions of Maccabees to Mishnah" (no synagogue, Philo, diaspora) | beyond 50 | beyond 50 |
+| 479 Parthian Jews Babylonia Adiabene Nehardea | "the reinvention of the Jews" (1 KB; none of the four names) | beyond 50 | 18 |
+| 629 my career, what I did for a living | "technical writing" (1.3 KB; "job" twice) | 36 | beyond 50 |
+
+The first two are loose relevance calls from the harvest. None of them points at a pipeline change.
