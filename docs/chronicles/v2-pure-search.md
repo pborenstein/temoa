@@ -511,3 +511,34 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none new
 
 **Files**: see commit
+
+## Entry 120: Live Baseline; Judgment Review; Install Pinned to the Lock (2026-11-28)
+
+**What**: Eval baseline on the live chunked index, a review of harvested "missed" judgments, a harvester fix, and two unrelated defects found on the way. Also Part 2 of TEMOA-ORIGINS.md (the 2026 arc).
+
+**How**:
+- Baseline (24 searches, content reranking): semantic 0.389/0.422, hybrid 0.408/0.400 recall@10/MRR; hybrid now leads on recall
+- Review: 23 of 65 harvested "missed" paths rejected (files read in the search's own command, grep on a common word, notes opened for other reasons); `.temoa/harvest-rejected.jsonl`, honored by `import_harvest.py`. After: semantic 0.505/0.458, hybrid 0.526/0.442
+- Harvester: grep output counts toward a search only when the grep shares a term with its query
+- The uv tool (agents, cron) had resolved torch 2.15 / transformers 5.24 while the server and tests ran the locked 2.9.1 / 4.57.1; the new versions also wrote to cron's log. `scripts/install-tool.sh` installs with the lock as constraints
+- `temoa vaults` read a nonexistent `Config.vaults` since v2.0; test baseline in docs was stale (240 vs 290)
+
+**Decisions**: none
+
+**Files**: `293f3ca`, `d2cb171`, `ecec575`, `87d62d6`, `e66ec7e`, `9c880df`, `8938cd4`
+
+## Entry 121: Judge Hint in Output; Review Sheet; Philip's Grades (2026-11-29)
+
+**What**: Search output now carries the `temoa judge` command, and `temoa review` lets Philip grade judged searches in an Obsidian note. He graded all 21.
+
+**Why**: Vault sessions run `temoa search` from Bash without loading the temoa-search skill, so 34 searches on 2026-11-28 got no judgments. Human grades were needed to check the agent and harvest judgments the eval rests on.
+
+**How**:
+- Text output prints `Once you know what helped, record it: temoa judge N ...` under the header; `--json` has `judge`. Harvester parser skips that line and `Expanded to:`
+- `temoa review sheet` writes `Utilities/temoa-review.md` (not indexed): per search, top 5 results plus every judged note, titles as link text, verdicts hidden, a Missed list for wikilinks. `temoa review record` maps ticks to used/irrelevant/missed under `philip` and reports agreement
+- Philip: 52 used, 59 irrelevant, 15 missed over 21 searches. Agreement: agent 4 of 4; harvest "used" 18 of 25; harvest "missed" 13 of 42
+- `temoa eval --judge philip`: title reranking ahead of content (semantic MRR 0.704 vs 0.577, hybrid 0.686 vs 0.566). Not conclusive: the sheet listed only notes the old, title-reranked pipeline returned, so notes content reranking surfaces were never graded. Pooled review is next
+
+**Decisions**: none; DEC-107 marked under review
+
+**Files**: `67356f8`, `f68e827`

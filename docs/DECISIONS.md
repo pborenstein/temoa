@@ -560,7 +560,7 @@ Strip temoa to a pure search engine:
 
 ## DEC-107: Cross-Encoder Reads Note Text; Chunked Index (2026-11-28)
 
-**Status**: Accepted for amoxtli (config); code defaults unchanged
+**Status**: Accepted for amoxtli (config); code defaults unchanged. Content reranking **under review** (2026-11-29): on Philip's grades title reranking scores higher, but those grades cover only notes the title-reranked pipeline returned. Decide after a pooled review (Entry 121). Chunking is not in question
 
 **Context**:
 - The miss analysis (MISS-ANALYSIS.md) found the cross-encoder scored title and path only in semantic mode, and incremental reindex had stopped chunking long notes (177 of 2,929 chunked)

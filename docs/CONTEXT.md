@@ -1,8 +1,8 @@
 ---
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
-updated: 2026-11-28
-last_commit: dc2ee72
+updated: 2026-11-29
+last_commit: f68e827
 branch: main
 ---
 
@@ -10,35 +10,34 @@ branch: main
 
 ## Current Focus
 
-Content reranking and chunking are on for amoxtli (DEC-107, Entry 119), and
-incremental reindex no longer corrupts chunked notes. Next: re-measure with
-`temoa eval` and let judgments accumulate.
+Philip graded all 21 judged searches with `temoa review` (Entry 121). His grades
+reject most harvested "missed" judgments and favor title reranking over content,
+but they only cover notes the old pipeline returned. Next: a pooled review to
+settle DEC-107's reranking choice fairly.
 
 ## Active Tasks
 
-- [x] MODERNIZATION steps 1-7; search-quality Phases 1-3 (Entries 107-117)
-- [x] Miss analysis (MISS-ANALYSIS.md, Entry 118); content reranking + chunking on (Entry 119)
-- [ ] New eval baseline on the live chunked index with content reranking
+- [x] Live baseline, judgment review, harvester fix, install pinned (Entry 120)
+- [x] Judge hint in search output; `temoa review sheet`/`record` (Entry 121)
+- [ ] Pooled review: grade unjudged notes in the top results of title and content reranking, re-run `temoa eval --judge philip`
+- [ ] Check agents call `temoa judge` now that output asks (vault CLAUDE.md line if not)
 - [ ] Hybrid advice in the skill: revisit at ~50 judged searches
-- [ ] Review doubtful harvested "missed" judgments (MISS-ANALYSIS.md, Judgment noise)
 - [ ] Step 8: `--type`, `--tag`, `--prop` as pre-filters; low priority
 
 ## Blockers
 
-None
+None. `main` is 9 commits ahead of `origin` (not pushed; ask before pushing)
 
 ## Context
 
-- Restart the server after any `.py` change, or the CLI falls back to ~4.5 s:
-  `launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`. It runs this checkout
-- amoxtli config sets `search.rerank_text: content`, `index.enable_chunking: true`;
-  code defaults are `title` and off. Served search ~0.7 s semantic, ~1.5 s hybrid
-- Index: 31,915 entries (chunked), no stale chunks. Cron reindex hourly at :45
-- Judgments: 24 searches (harvest 22, agent 2); log 512 rows. Eval runs: one `--mode` at a time (MPS memory)
-- Pre-change backups (old index, config, log): `/private/tmp/claude-501/-Users-philip-projects-nahuatl-PROJECTS-temoa/7452cd21-39d8-4631-85dc-b82c93b581ab/scratchpad/` (`live-index-backup/`, `config.json.bak`); temp dir, may be cleared
+- Judges: philip 21 searches (126 rows), harvest 19 (67), agent 2. Agreement with Philip: agent 4/4, harvest used 18/25, harvest missed 13/42. Treat `--judge philip` as the reference
+- Eval on philip: semantic title 0.615/0.704 vs content 0.588/0.577; hybrid title 0.661/0.686 vs content 0.620/0.566 (recall@10/MRR). Pooling bias favors title
+- amoxtli config still `search.rerank_text: content`, chunking on. Restart the server after any `.py` change
+- Install `temoa` with `scripts/install-tool.sh` (pinned to `uv.lock`), never plain `uv tool install`
+- Review rejections: `.temoa/harvest-rejected.jsonl`; harvest re-import needs `--exclude-session` for dev sessions (prefixes unrecorded; check `--dry-run`)
 
 ## Next Session
 
-Run `temoa eval --mode semantic` then `--mode hybrid` (add `--rerank-text title
---rerank-text content` to compare) for the new baseline, and record it in
-SEARCH-QUALITY-PLAN.md. Check cron's reindex timings in cahuitl's log.
+Build pooled review: `temoa review sheet` option that runs each configuration
+(title, content; semantic, hybrid) and lists unjudged notes from their top 5.
+Philip grades, then compare with `temoa eval --judge philip`.
