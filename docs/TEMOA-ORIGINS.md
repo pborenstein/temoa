@@ -1,8 +1,14 @@
 # Temoa Origins: A Chronicle
 
-**Period**: Pre-Temoa (2024) → Present (2026-01-04)
+**Period**: Pre-Temoa (2024) → Present (2026-11-28)
 **Status**: Knowledge Archaeology Document
-**Purpose**: Trace the evolution from failed gleanings system to full vault semantic search
+**Purpose**: Trace the evolution from failed gleanings system to full vault semantic search, and from there to a search engine for agents
+
+> **How this document grows**: Part 1 was written 2026-01-04 and is kept as written, including its "Current State" and "Future Directions", which are now dated snapshots. Part 2 (2026) was added 2026-11-28. Later updates should add a part rather than rewrite earlier ones.
+
+---
+
+# Part 1: Synthesis to Full Vault Search (2024 – 2026-01)
 
 ---
 
@@ -604,6 +610,8 @@ Present: Three vaults, multiple content types
 
 ## Current State (2026-01-04)
 
+> Snapshot as of 2026-01-04, kept as written. See [Current State (2026-11-28)](#current-state-2026-11-28) for the present.
+
 **System Architecture**:
 - **Foundation**: Synthesis (local semantic search engine)
 - **Interface**: Temoa (FastAPI server + web UI)
@@ -656,6 +664,8 @@ Present: Three vaults, multiple content types
 
 ## Future Directions
 
+> As seen on 2026-01-04. What became of each is in [Part 2](#what-became-of-the-2026-01-future-directions).
+
 ### Short-term
 - More domain-specific normalizers (YouTube, arXiv, etc.)
 - Smart enrichment (fetch metadata for high-value domains)
@@ -673,6 +683,234 @@ Present: Three vaults, multiple content types
 
 ---
 
+# Part 2: The App, the Shedding, and the Agents (2026)
+
+In 2026 Temoa grew into a full web app, cut itself back to a search engine, and ended up with LLM agents as its only users.
+
+| Period | Era | Releases | Chronicle |
+|:-------|:----|:---------|:----------|
+| Jan – Mar 2026 | The workbench: harness, explorer, graph, filters | v1.0.0 (2026-03-28) | Entries 46-90, `archive/chronicles-v1/` |
+| Apr 2026 | Research and doubt | v1.1.0 (2026-04-18), last with UI | Entries 91-95 |
+| May – Jul 2026 | v2.0: the second shedding | v2.0.0 (2026-06-07), v2.1.0 (2026-07-04) | Entries 96-103 |
+| Oct – Nov 2026 | Agents become the users | v2.2.0 (2026-10-22), v2.3.0 (2026-11-28) | Entries 104-119 |
+
+---
+
+## The Workbench (Jan – Mar 2026)
+
+**Shift in thinking**: from "search my vault" to "see how search works on my vault".
+
+What was built, in order:
+
+- **Hardening** (Entries 46-49, Jan 5-6): code review, test infrastructure, performance, error handling
+- **Search Harness and Pipeline Viewer** (Entries 50-53, Jan 15-21): a UI for changing scoring weights live and stepping through each pipeline stage
+- **Unified Explorer** (Entries 54-56, Jan 23-25): search, harness and inspector merged into one interface
+- **Graph exploration** (Entries 57-63, Jan 25-27): `VaultGraph` on obsidiantools, "similar by topic", cached graph builds
+- **Search profiles removed** (Entry 64, Jan 27): `repos`, `recent`, `deep` and `keywords` dropped in favor of explicit options
+- **Obsidian-style filtering** (Entries 65-80, Feb 1-8): filter syntax parser, pre- and post-fetch filters (DEC-097), a single live slider (DEC-102)
+- **Correctness** (Entries 81-84, Feb 21-22): double vault scan in reindex, the CODEX-SPEAKS P0/P1 bugs, and "skipped tests are not tests"
+- **Gleaning extractor fixes** (Entries 85-89, Mar 15-17): GitHub title fetch, full re-extraction, reindex metadata, chunking UX
+- **Modern launchd service** (Entry 90, Mar 28), then v1.0.0
+
+### The Gleanings Rethink (Feb 6, 2026)
+
+Filtering work exposed problems with gleanings themselves (`archive/chronicles-v1/gleanings-rethink-2026-02.md`):
+
+- The GitHub template captured what a repo says about itself, not why it was saved
+- Pre-fetch filters (what to retrieve) and post-fetch filters (what to show) were different things mixed together
+
+Normalization (Entry 34) and enrichment (Entry 37) had cleaned up GitHub gleanings without answering "why did I save this?" Gleaning work continued in Temoa for another month, but the rethink was the first sign that gleanings were a separate concern.
+
+### The Irony
+
+By spring, `server.py` had reached **2,671 lines**. Old-gleanings, the system whose failure started this whole story, was **2,771 lines**. Temoa had avoided categories, but it was now a search engine, a gleaning extractor, a link maintainer, a graph explorer and a web UI all in one, which is the shape old-gleanings had when it was abandoned.
+
+---
+
+## Research and Doubt (Apr 2026)
+
+Entries 91-95 looked outward:
+
+- **qmd** (tobi/qmd): the same BM25 + semantic + cross-encoder pipeline in TypeScript, 17k stars within months. Its position-aware score blending went into the research notes
+- **Karpathy's LLM Wiki**: the vault as a wiki that keeps building on itself, with Temoa as its search layer
+- **Miyo** (Obsidian Copilot's sidecar): hybrid search behind a license, needing a remote URL on mobile, which is what Temoa already provided
+- **Claude Code Remote Control**: a way to reach the vault from the phone through Claude, with no Temoa UI involved
+
+The last remote `/search` over Tailscale was on **2026-04-17** (found later, Entry 106). After that date the phone never called Temoa again, though nobody noticed until October.
+
+Smaller work: cron-friendly `--log-format` output, and graph rebuilds moved out of `reindex` into `temoa build-graph` (they took about 80 s and only the UI used them). v1.1.0 was tagged 2026-04-18 as the last version with the UI, gleanings and graph.
+
+---
+
+## v2.0: The Second Shedding (May – Jul 2026)
+
+### DEC-098: Strip to a Pure Search API (May 30)
+
+| Removed | Went to |
+|:--------|:--------|
+| Web UI: search, manage, harness, inspector, pipeline viewer | Nowhere (a UI "may come back later") |
+| Gleaning extraction, normalization, enrichment, link checking | **pixquitl**, created the same day |
+| `VaultGraph`, obsidiantools | Deleted |
+
+- `server.py` went from 2,671 to 430 lines; the CLI went from 1,242 to about 450 lines with 8 commands
+- New `pipeline.py`: composable stages (`ScoreFilter`, `StatusFilter`, `QueryFilter`, `Rerank`, `TimeBoost`, `Limit`)
+- Type filtering was dropped with the gleaning commands, then restored within the day (Entry 97): the vault's `temoa-search` skill depended on `--type gleaning` and `--exclude-type daily`. Type is a frontmatter field, not a gleaning feature
+
+**Gleanings' role changed again**:
+
+```
+Nov 2025:  The justification for building Temoa
+Dec 2025:  One content type among many
+May 2026:  Not Temoa's concern at all; pixquitl owns the lifecycle,
+           and "gleaning" survives in Temoa only as a type value to filter on
+```
+
+### Measurement Begins (Jun 8)
+
+Every search started being logged to `.temoa/search_log.db` (Entry 101): query, mode, timing, scores, and the path and score of each result. Nothing used the log for months, but it was the data the search-quality work in November ran on.
+
+### The Foundation Absorbed (Jul 4)
+
+- **DEC-103**: v1 chronicles archived; docs track the pure search engine
+- **DEC-104**: Synthesis, the engine Part 1 began with, was folded into `src/temoa/engine/`. Temoa had been importing it through a `sys.path` hack from a vendored copy. The 8 modules in use moved in; about 40 files (standalone CLI, visualizer, its own docs and dependencies) were deleted
+
+"Synthesis was the engine, Temoa became the interface" no longer applied: the engine was now inside Temoa.
+
+---
+
+## Agents Become the Users (Oct – Nov 2026)
+
+### Nobody Calls the Server (Oct 22)
+
+The search-quality plan (Entry 104) started from the transcripts. Of 24 agent searches, **18 were followed by grep or find within three tool calls**. Agents were checking Temoa's work, and what they did next (opened a result, or grepped and found what Temoa missed) showed whether the search had worked. That signal was being thrown away.
+
+The same day (Entry 106) a check of the server's callers found that, apart from test runs and smoke tests, nothing had called it since April. Every real search came through the CLI from Claude Code, and each call spent about 4.7 s loading models.
+
+### The Server Gets a New Job (Nov 27-28)
+
+| Decision | What it settled |
+|:---------|:----------------|
+| DEC-105 | The server is a warm cache for the CLI. The CLI asks it first and falls back to searching in-process |
+| DEC-106 | The CLI uses the server only when both run the same code (fingerprint header, 409 on mismatch) |
+| DEC-107 | The cross-encoder reads note text, and the index is chunked |
+
+- `search_core.run_search()` is the one search path, shared by CLI and server
+- Served search took 0.4-0.7 s instead of 4.5 s
+- The server built for a phone now serves agents on the same machine; it still listens on the network
+
+### Docs and Code Catch Up (Nov 28)
+
+- Docs rewritten for agents: new `CLI.md`; README, ARCHITECTURE, DEPLOYMENT and SEARCH-MECHANISMS rewritten (DEPLOYMENT 791 → about 150 lines, SEARCH-MECHANISMS 1,233 → about 250)
+- Removed: CORS, `temoa archaeology` (the "interest archaeology" Part 1 listed as a Synthesis inheritance), and other UI leftovers
+- Found while documenting: the time boost re-sorted results after the cross-encoder, so the reranker picked which notes survived but not their order. Fixed (Entry 112)
+- Found: daily notes had not been excluded by default for some time; the key that excluded them was dead. Part 1's DEC-025 had quietly lapsed. The docs and skill now say daily notes are included
+
+### Measuring Search (Nov 28)
+
+The search-quality plan ran in phases:
+
+| Phase | Built |
+|:------|:------|
+| 0 | Transcript harvester: candidate judgments from what agents did after each search |
+| 1 | Search identity: `caller`, `session`, `served_by`, a printed `[search N]` id |
+| 2 | `temoa judge`: used, irrelevant, missed |
+| 3 | `temoa eval`: replays judged searches, reports recall@10, MRR, flood rate |
+
+The first eval reversed a change made the same day: a candidate pool of 100 (Entry 113), based on one example, measured no better than `limit × 3` and was reverted (Entry 117).
+
+The miss analysis (Entry 118) traced every relevant note through the pipeline and found that **the cross-encoder had never read the notes**. Semantic results carry no content, so the reranker scored title and path only. Letting it read title, description and the first 1,000 characters raised semantic MRR from 0.306 to 0.431. The same analysis found that incremental reindex had been dropping chunking, since only a CLI flag turned it on and cron didn't pass it.
+
+Both settings were turned on for amoxtli (Entry 119), and fixing reindex for chunked notes turned up 79 notes with stale chunks in the old index. v2.3.0 was tagged 2026-11-28.
+
+---
+
+## What Became of the 2026-01 Future Directions
+
+| Direction (2026-01-04) | Outcome |
+|:-----------------------|:--------|
+| More domain normalizers, smart enrichment, dead link detection | Moved to pixquitl with the rest of the gleaning lifecycle (May 2026) |
+| Temporal analysis via `synthesis archaeology` | Fixed in July, removed in November; nothing used it |
+| Citation graphs | Graph code removed in v2.0 |
+| Automatic topic clustering | Not built in Temoa; the vault's zeitgeist snapshots do something similar (`ZEITGEIST-INTEGRATION.md`) |
+| LLM summaries, automatic tagging | Not built |
+| Cross-vault discovery | Not built; three vaults are still configured, searched one at a time |
+
+---
+
+## The Arc, Continued
+
+```
+Jan 2026: Temoa as workbench
+  ↓
+  Harness, explorer, graph, filters; server.py reaches 2,671 lines
+  ↓
+Feb 2026: Gleanings rethink
+  ↓
+  Gleanings are a separate concern
+  ↓
+Apr 17, 2026: Last search from the phone
+  ↓
+  Claude Code Remote Control reaches the vault without Temoa's UI
+  ↓
+May 30, 2026: v2.0 rebuild (DEC-098)
+  ↓
+  UI, gleanings, graph removed; pixquitl born
+  ↓
+Jul 4, 2026: Synthesis folded in (DEC-104)
+  ↓
+  The foundation becomes a package
+  ↓
+Oct 22, 2026: Agents are the only callers
+  ↓
+  18 of 24 agent searches followed by grep
+  ↓
+Nov 27-28, 2026: Warm server, one search path, judgments, eval
+  ↓
+  Cross-encoder finally reads the notes (DEC-107)
+```
+
+---
+
+## Current State (2026-11-28)
+
+**Users**: LLM agents only, mostly Claude Code sessions in the vault using the `temoa-search` skill. Philip searches through Claude. There is no web UI.
+
+**Architecture**:
+
+- **Engine**: `src/temoa/engine/` (former Synthesis): sentence-transformer embeddings, vault reader, chunking
+- **Search**: `search_core.run_search()`, one path for CLI and server; composable post-retrieval pipeline
+- **Server**: launchd service, a warm cache for the CLI, listening on `0.0.0.0`
+- **CLI**: `temoa search` asks the server and falls back to searching in-process; `temoa judge` and `temoa eval` measure quality
+- **Code**: about 6,900 lines of Python in `src/temoa/` (server.py 410, cli.py 906)
+
+**Content**:
+
+- Three vaults configured (amoxtli, rodeo, 1002); amoxtli is the one in daily use
+- amoxtli index: 31,915 entries, chunked; incremental reindex hourly from cron (cahuitl)
+- Daily notes included; agents exclude them with `--exclude-type daily` when they want
+- Gleanings: a frontmatter type, managed by pixquitl
+
+**Search quality**:
+
+- Hybrid (BM25 + semantic, RRF), cross-encoder reading note content, time boost on the cross-encoder score
+- Every search logged with caller, session and server; 24 judged searches as of this writing
+- Semantic beats hybrid on the current judgments; hybrid advice waits on more judgments
+
+**Performance**: served search about 0.7 s semantic, 1.5 s hybrid; in-process fallback about 4.5 s.
+
+**What evolved since 2026-01**:
+
+- From: a web app for a person on a phone
+- To: a CLI and warm server for agents
+- From: Synthesis as a vendored foundation
+- To: Synthesis as `temoa.engine`
+- From: gleanings as Temoa's first content type
+- To: gleanings as pixquitl's job
+- From: ranking tuned by feel in the harness
+- To: ranking measured against judgments from agents' own behavior
+
+---
+
 ## Key Documents
 
 **Original vision**: `docs/archive/original-planning/PROJECT-PROPOSAL.md`
@@ -680,6 +918,11 @@ Present: Three vaults, multiple content types
 **Normalization**: `docs/archive/chronicles-v1/production-hardening.md` (Entry 34)
 **Enrichment**: `docs/archive/chronicles-v1/production-hardening.md` (Entry 37)
 **Gleaning history**: `docs/archive/gleanings-history.md` (gleaning lifecycle now lives in pixquitl)
+**Workbench era**: `docs/archive/chronicles-v1/experimentation-harness.md` (Entries 50-90)
+**Gleanings rethink**: `docs/archive/chronicles-v1/gleanings-rethink-2026-02.md`
+**v2.0 onward**: `docs/chronicles/v2-pure-search.md` (Entries 91+)
+**Agent-first shift**: `docs/MODERNIZATION.md`, DEC-105, DEC-106
+**Search quality**: `docs/SEARCH-QUALITY-PLAN.md`, `docs/MISS-ANALYSIS.md`, DEC-107
 
 ---
 
@@ -730,9 +973,36 @@ Present: Three vaults, multiple content types
 - If no normalization: GitHub gleanings stay noisy
 - Flexibility to evolve > adherence to original vision
 
+### Added 2026-11-28
+
+**9. The old failure can grow back inside the success**
+- Old-gleanings: 2,771 lines, abandoned
+- Temoa's `server.py` in spring 2026: 2,671 lines, doing five jobs
+- Avoiding categories didn't prevent over-engineering; removing whole features in v2.0 did
+
+**10. The interface follows the user**
+- Built for a person on a phone; the last phone search was 2026-04-17
+- Agents became the users without anyone deciding it
+- The logs showed the change months before the docs did
+
+**11. Infrastructure can outlive its purpose and get a new one**
+- The server outlived its UI and sat idle for months
+- It came back as a warm cache: same process, new job
+
+**12. Measure before tuning**
+- Until November 2026, ranking was tuned by feel and by example
+- The first eval reverted a change made that morning
+- The first miss analysis found the cross-encoder had never read the notes
+
+**13. Defaults lapse silently**
+- Excluding daily notes by default (DEC-025) stopped working when its config key went dead
+- Chunking never ran in incremental reindex because only a CLI flag turned it on
+- Both were found by writing docs and tracing misses, not by tests
+
 ---
 
 **Created**: 2026-01-04
+**Updated**: 2026-11-28 (Part 2: the 2026 arc, Entries 46-119)
 **Author**: Traced from git history, chronicles, and documentation
 **Type**: Knowledge Archaeology - Origins Chronicle
 **Purpose**: Preserve the complete arc from Synthesis → Old-Gleanings failure → Temoa → Full vault search
@@ -743,10 +1013,14 @@ Present: Three vaults, multiple content types
 - How gleanings justified building Temoa
 - How real usage revealed the true need (full vault search with metadata filtering)
 - How scope flexibility enabled evolution
+- How Temoa grew into the over-built shape it started by rejecting, then shed it (v2.0)
+- How its users changed from a person on a phone to agents, and the server found a new job
+- How search quality became something measured
 
 **Related Documents**:
 - KNOWLEDGE-ARCHAEOLOGY.md - The pattern at multiple scales
 - docs/archive/gleanings-history.md - Gleaning system chronology (lifecycle now in pixquitl)
 - docs/archive/chronicles-v1/ + docs/chronicles/ - Implementation timeline
 - docs/archive/original-planning/PROJECT-PROPOSAL.md - First vision
-- ~/projects/obsidian-projects/synthesis - The foundation
+- ~/projects/obsidian-projects/synthesis - The foundation (folded into `src/temoa/engine/` 2026-07-04)
+- ~/projects/nahuatl-PROJECTS/pixquitl - Gleaning lifecycle since 2026-05-30
