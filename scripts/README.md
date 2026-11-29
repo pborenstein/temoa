@@ -2,6 +2,12 @@
 
 One-off tools that are not part of the `temoa` CLI. Run them from the repo root.
 
+## Install
+
+| Script | What it does |
+|:-------|:-------------|
+| `install-tool.sh` | Installs `temoa` in `~/.local/bin` as an editable uv tool pinned to `uv.lock`, so agents and cron run the same library versions as the server and tests. Rerun after `uv.lock` changes |
+
 ## Search-quality harvest (Phase 0)
 
 Phase 0 of `docs/SEARCH-QUALITY-PLAN.md`: mine Claude Code transcripts for `temoa search` calls and what the agent did next, as candidate judgments for review.

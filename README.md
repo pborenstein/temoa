@@ -27,7 +27,7 @@ A server under launchd keeps the embedding model and the cross-encoder in memory
 git clone https://github.com/pborenstein/temoa
 cd temoa
 uv sync
-uv tool install --editable .
+scripts/install-tool.sh   # temoa on the PATH, pinned to uv.lock
 ```
 
 Then write `~/.config/temoa/config.json`:

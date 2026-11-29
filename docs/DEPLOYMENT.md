@@ -18,10 +18,10 @@ The first run downloads the embedding model and the cross-encoder from Hugging F
 git clone https://github.com/pborenstein/temoa ~/projects/nahuatl-PROJECTS/temoa
 cd ~/projects/nahuatl-PROJECTS/temoa
 uv sync
-uv tool install --editable .
+scripts/install-tool.sh
 ```
 
-`uv sync` builds `.venv/`, which the launchd server runs from. `uv tool install --editable .` puts `temoa` on the PATH (in `~/.local/bin`) for agents and cron. Both run the code in the checkout, so a `git pull` or a branch switch changes what they run; restart the server afterwards (see [After a code change](#after-a-code-change)).
+`uv sync` builds `.venv/`, which the launchd server runs from. `scripts/install-tool.sh` puts `temoa` on the PATH (in `~/.local/bin`) for agents and cron, as an editable uv tool pinned to `uv.lock`. A plain `uv tool install --editable .` resolves dependencies fresh and can install newer torch and transformers than the server and tests use; rerun the script after `uv.lock` changes. Both run the code in the checkout, so a `git pull` or a branch switch changes what they run; restart the server afterwards (see [After a code change](#after-a-code-change)).
 
 ## Configure
 
