@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-11-28
-last_commit: 41585b8
+last_commit: dc2ee72
 branch: main
 ---
 
@@ -10,23 +10,18 @@ branch: main
 
 ## Current Focus
 
-Content reranking and chunking are on for amoxtli (Entry 119); incremental
-reindex corruption of chunked notes is fixed. Next: re-measure with eval and
-let judgments accumulate.
+Content reranking and chunking are on for amoxtli (DEC-107, Entry 119), and
+incremental reindex no longer corrupts chunked notes. Next: re-measure with
+`temoa eval` and let judgments accumulate.
 
 ## Active Tasks
 
-- [x] MODERNIZATION steps 1-7 (Entries 107-112)
-- [x] Search-quality Phase 1: caller, session, served_by, log id
-- [x] Ranking: final order = cross-encoder + time boost (`8256bd2`)
-- [x] Candidate pool: 100 tried, measured, reverted to `limit × 3` (setting kept)
-- [x] Phase 2: `judgments` table, `temoa judge <id>`, skill step
-- [x] Phase 3: `temoa eval` built; first run in SEARCH-QUALITY-PLAN.md (pool 100 not better; semantic > hybrid)
-- [ ] Hybrid advice in the skill: revisit when ~50 searches are judged
-- [x] Misses analyzed: two defects, settings `search.rerank_text`, `index.enable_chunking` (Entry 118)
-- [x] Content reranking and chunking on; chunked index installed; reindex merge fixed (Entry 119)
-- [ ] Step 8: `--type` (and `--tag`/`--prop`) as pre-filters; lower priority now
-- [x] Harvest re-run: 122 searches; 23 imported as judgments under `harvest` (`scripts/import_harvest.py`)
+- [x] MODERNIZATION steps 1-7; search-quality Phases 1-3 (Entries 107-117)
+- [x] Miss analysis (MISS-ANALYSIS.md, Entry 118); content reranking + chunking on (Entry 119)
+- [ ] New eval baseline on the live chunked index with content reranking
+- [ ] Hybrid advice in the skill: revisit at ~50 judged searches
+- [ ] Review doubtful harvested "missed" judgments (MISS-ANALYSIS.md, Judgment noise)
+- [ ] Step 8: `--type`, `--tag`, `--prop` as pre-filters; low priority
 
 ## Blockers
 
@@ -36,15 +31,14 @@ None
 
 - Restart the server after any `.py` change, or the CLI falls back to ~4.5 s:
   `launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`. It runs this checkout
-- Served search ~0.7 s semantic, ~1.5 s hybrid (content reranking); server on `0.0.0.0`
-- Tests: `TEMOA_SEARCH_LOG` and `TEMOA_NO_SERVER` set in conftest; `test_cli.py`
-  holds parity and server-path tests (`via_server` fixture)
-- Daily notes are included by default (documented; skill corrected)
-- Real log: 507 rows; `judgments` holds 25 searches (judge `harvest` 23, `agent` 2)
-- Unpushed: temoa main (since `733db08`), tlatecpana `f989fa5`
+- amoxtli config sets `search.rerank_text: content`, `index.enable_chunking: true`;
+  code defaults are `title` and off. Served search ~0.7 s semantic, ~1.5 s hybrid
+- Index: 31,915 entries (chunked), no stale chunks. Cron reindex hourly at :45
+- Judgments: 24 searches (harvest 22, agent 2); log 512 rows. Eval runs: one `--mode` at a time (MPS memory)
+- Pre-change backups (old index, config, log): `/private/tmp/claude-501/-Users-philip-projects-nahuatl-PROJECTS-temoa/7452cd21-39d8-4631-85dc-b82c93b581ab/scratchpad/` (`live-index-backup/`, `config.json.bak`); temp dir, may be cleared
 
 ## Next Session
 
-Run `temoa eval` against the live index (one `--mode` at a time; MPS memory)
-to confirm the new baseline. Watch cron's reindex log for timing. Backups of
-the pre-chunking index and config are in this session's scratchpad.
+Run `temoa eval --mode semantic` then `--mode hybrid` (add `--rerank-text title
+--rerank-text content` to compare) for the new baseline, and record it in
+SEARCH-QUALITY-PLAN.md. Check cron's reindex timings in cahuitl's log.
