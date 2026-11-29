@@ -11,6 +11,11 @@ and similar) are never imported. A "missed" path the log shows was returned beco
 "used": the agent opened or cited it, and the transcript output had been
 filtered, so the harvester didn't see it returned.
 
+Rejected judgments are listed in <index dir>/harvest-rejected.jsonl, one
+{"search_id", "path", "reason"} object per line, written by hand after
+review. They are never imported, and an import removes any already in the
+log, so the file is the record of what review took out.
+
 Safe to rerun: a path judged again by "harvest" replaces the earlier verdict.
 """
 import argparse
@@ -32,6 +37,18 @@ MATCH_SECONDS = 120
 # harvester sees them opened and grep-surfaced and suggests "missed"
 AGENT_CONTEXT = ("CLAUDE.md", "AGENTS.md", "clauding/memory/", "clauding/CONTEXT.md",
                  "clauding/history/", "clauding/hooks/", "clauding/transcripts/", ".claude/")
+
+
+def load_rejected(path):
+    """{(search_id, path): reason} from the review file, if there is one."""
+    if not path.is_file():
+        return {}
+    rejected = {}
+    for line in path.open():
+        if line.strip():
+            r = json.loads(line)
+            rejected[(r["search_id"], r["path"])] = r.get("reason", "")
+    return rejected
 
 
 def is_agent_context(path):
@@ -68,6 +85,7 @@ def main():
     vault = Path(config.vault_path).expanduser().resolve()
     log_path = search_log_path(config.storage_dir)
     cand_path = args.candidates or Path(config.storage_dir) / "candidates.jsonl"
+    rejected = load_rejected(Path(config.storage_dir) / "harvest-rejected.jsonl")
 
     db = sqlite3.connect(log_path)
     log_rows = db.execute("SELECT id, timestamp, query FROM searches").fetchall()
@@ -96,7 +114,9 @@ def main():
         judgments = []
         for c in wanted:
             path, verdict = c["path"], c["suggested"]
-            if is_agent_context(path):
+            if (log_id, path) in rejected:
+                skipped.append((log_id, path, f"rejected in review: {rejected[(log_id, path)]}"))
+            elif is_agent_context(path):
                 skipped.append((log_id, path, "agent context file, not a search answer"))
             elif not (vault / path).is_file():
                 skipped.append((log_id, path, "not a file in the vault"))
@@ -117,11 +137,20 @@ def main():
             n_used = sum(j["verdict"] == "used" for j in judgments)
             print(f"search {log_id:>4}: {n_used} used, {len(judgments) - n_used} missed  {cand.get('query', '')[:50]}")
 
+    removed = 0
+    if rejected and not args.dry_run:
+        db = sqlite3.connect(log_path)
+        for search_id, path in rejected:
+            removed += db.execute("DELETE FROM judgments WHERE judge = 'harvest' AND search_id = ? AND path = ?",
+                                  (search_id, path)).rowcount
+        db.commit()
+        db.close()
+
     for log_id, path, why in skipped:
         print(f"skipped search {log_id}: {path} ({why})", file=sys.stderr)
     verb = "would import" if args.dry_run else "imported"
-    print(f"{verb} judgments for {imported} searches; {unmatched} unmatched, {len(skipped)} paths skipped",
-          file=sys.stderr)
+    print(f"{verb} judgments for {imported} searches; {unmatched} unmatched, {len(skipped)} paths skipped"
+          + (f"; removed {removed} rejected judgments" if removed else ""), file=sys.stderr)
 
 
 if __name__ == "__main__":

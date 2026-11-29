@@ -143,7 +143,7 @@ Run it before and after one change. This is the methodology already in IMPLEMENT
 - With content reranking, hybrid now leads semantic on recall@10 and trails on MRR. On the first run (Phase 3, titles only) semantic led on both. Input for the skill's hybrid advice at ~50 judged searches
 - The same five searches find nothing in either mode: 447 (fonts, typography), 478 (diaspora synagogue, Philo), 479 (Parthian Jews), 559 (Write the Docs sponsor), 629 (my career)
 
-Compare later changes against the content rows.
+The same evening, a review rejected 23 noisy harvested "missed" judgments (MISS-ANALYSIS.md, Judgment noise). **Reviewed baseline**, 21 judged searches, live setting: semantic 0.505 / 0.458, hybrid 0.526 / 0.442 (title: 0.420 / 0.381 and 0.369 / 0.370). Compare later changes against these.
 
 Candidates already on the list, in the order the example suggests:
 

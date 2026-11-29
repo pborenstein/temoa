@@ -61,6 +61,10 @@ Turns `used` and `missed` suggestions into rows in the search log's `judgments` 
 
 First import, 2026-11-28: 23 searches, 25 used and 72 missed paths.
 
+Review rejections live in `~/Obsidian/amoxtli/.temoa/harvest-rejected.jsonl` (in the index dir, out of git, since it names vault paths), one `{"search_id", "path", "reason"}` per line. The import never imports a rejected pair and deletes any already in the log. First review, 2026-11-28: 23 rejected (see `docs/MISS-ANALYSIS.md`, Judgment noise).
+
+Which session prefixes the first import excluded wasn't recorded. A rerun without them imports this repo's own test searches, such as search 630; check `--dry-run` output first.
+
 ### Limits
 
 - Paths are matched against the vault as it is now; notes renamed since a search are not found.

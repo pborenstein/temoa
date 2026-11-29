@@ -101,7 +101,28 @@ Live index, semantic mode; time is the warm in-process search.
 
 The harvester suggests "missed" for any note an agent opened that grep also surfaced. That catches files opened for working context: `CLAUDE.md` was a "missed" answer for Parthian Jews and Write the Docs sponsors. Seven such judgments were removed and `scripts/import_harvest.py` now skips agent context files.
 
-Some remaining "missed" judgments look doubtful, such as `L/HOA draft letter.md` for the query `gh-repopotamus`. Those are relevance calls; they are left in place. A review with `--judge philip`, or more agent judgments, would make the numbers firmer.
+Some remaining "missed" judgments looked doubtful, such as `L/HOA draft letter.md` for the query `gh-repopotamus`.
+
+**Review, 2026-11-28.** Each harvested "missed" path was checked against its query: which query terms the note contains, what the note is about, and what the harvester saw the agent do. 23 of 65 were rejected and are listed with reasons in `.temoa/harvest-rejected.jsonl`; `scripts/import_harvest.py` will not import them again. Two harvester patterns produced them:
+
+| Pattern | Example | Rejected |
+|:--------|:--------|:---------|
+| A file read in the same Bash command as the search counts as opened after it | search 476 ran `cat L/TIMELINE.md`; MIMEO, TEMOA and TIMELINE became misses for "genealogy Prensa Israelita gazetteer" | 3 |
+| Grep for a common word, then open what it matched | "sponsor" matched a Pride festival gleaning and a Brilliant ad URL, for "Write the Docs sponsor" | 8 |
+| Opened during the session, unrelated to the query | four daily notes for "1095 tax form Harvard Pilgrim" (none mentions 1095 or insurance); HOA letter, condo note, GMAILODON, TOOLOSAURUS for `gh-repopotamus` | 12 |
+
+Kept: notes that are on the query's topic even when only loosely (TOLTECAYOTL for memex trails, "Jewish Masterpiece" for the timeline of Jewish history), and generated notes that contain the query's terms (a resonance digest on Bar Kokhba).
+
+Afterwards: harvest 19 searches, 25 used and 42 missed paths; agent 2 searches. Searches 447, 476 and 559 have no relevant paths left and count only toward flood.
+
+| Mode | Cross-encoder reads | Before review recall@10 / MRR | After review recall@10 / MRR |
+|:-----|:--------------------|:------------------------------|:-----------------------------|
+| semantic | title | 0.301 / 0.344 | 0.420 / 0.381 |
+| semantic | content | 0.389 / 0.422 | 0.505 / 0.458 |
+| hybrid | title | 0.298 / 0.328 | 0.369 / 0.370 |
+| hybrid | content | 0.408 / 0.400 | 0.526 / 0.442 |
+
+The noise had lowered every number but did not change which configuration wins. A harvester fix for the first two patterns is open: ignore files read in the search's own command, and require more than one query term for grep-found misses.
 
 ## What remains
 
