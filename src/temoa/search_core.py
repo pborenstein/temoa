@@ -148,6 +148,12 @@ def run_search(
         file_filter = build_file_filter(vault_path, options.include_paths, options.include_files)
 
     def finish(response, results, retrieval_ms, stages):
+        # Internal text fields stay out of the output: hybrid's BM25 hits carry
+        # the note's full text, and content reranking adds rerank_text. Agents
+        # read description; these only inflate the JSON.
+        for r in response.get("results", []):
+            r.pop("content", None)
+            r.pop("rerank_text", None)
         if expanded_query:
             response["expanded_query"] = expanded_query
         return SearchOutcome(

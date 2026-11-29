@@ -689,3 +689,10 @@ def test_reindex_chunking_follows_config(tmp_path, monkeypatch):
     seen.clear()
     CliRunner().invoke(main, ["reindex", "--no-chunking"])
     assert seen.get("enable_chunking") is False
+
+
+@pytest.mark.parametrize("extra", [[], ["--hybrid"], ["--bm25-only"]])
+def test_json_results_carry_no_internal_text(vault, extra, monkeypatch):
+    data = search("sourdough starter", "--min-score", "0", *extra)
+    assert data["results"]
+    assert all("content" not in r and "rerank_text" not in r for r in data["results"])

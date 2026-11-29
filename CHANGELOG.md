@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Incremental reindex never chunked changed notes, whatever the setting
+- Incremental reindex assumed one index entry per note: deleting a chunked note left its other chunks behind, and modifying one left stale chunks beside the new entry. The merge now replaces every entry of a changed note
+- `--json` results no longer include `content` (full note text on hybrid's BM25 hits) or `rerank_text`; hybrid output for 10 results went from 59 KB to 20 KB
 - `scripts/import_harvest.py` no longer imports agent context files (`CLAUDE.md`, `clauding/memory/`) as missed answers
 
 ## [2.3.0] - 2026-11-28

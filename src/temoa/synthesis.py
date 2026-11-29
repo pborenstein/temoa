@@ -819,20 +819,13 @@ class SynthesisClient:
         """
         Merge new/updated embeddings with existing index.
 
-        CRITICAL: This function modifies array indices. The order of operations
-        is EXTREMELY important to avoid data corruption:
-
-        1. DELETE files first (in REVERSE index order)
-        2. UPDATE files second (using indices from after deletion)
-        3. APPEND new files last (at end of array)
-
-        Do NOT change this order without careful testing! See docs/INCREMENTAL-INDEXING-PLAN.md
-        DANGER ZONES section for detailed explanation of failure modes.
+        Every existing entry of a deleted or modified note is removed (a
+        chunked note has one entry per chunk); the new entries are appended.
 
         Args:
-            new_embeddings: Embeddings for new/modified files (modified first, then new)
-            new_metadata: Metadata for new/modified files (same order)
-            changes: Dict with "new", "modified", "deleted" file lists
+            new_embeddings: Embeddings for every entry of the modified and new notes
+            new_metadata: Metadata for the same entries, same order
+            changes: Dict with "new", "modified" (content objects) and "deleted" (paths)
 
         Raises:
             SynthesisError: If merge fails
@@ -854,62 +847,26 @@ class SynthesisClient:
 
         logger.info(f"Merging: {len(old_embeddings)} existing + {len(changes['new'])} new + {len(changes['modified'])} modified - {len(changes['deleted'])} deleted")
 
-        # Build mapping: path → index position (from BEFORE any changes)
-        # This is our source of truth for where things currently are
-        path_to_idx = {}
-        for i, meta in enumerate(old_metadata):
-            path_to_idx[meta["relative_path"]] = i
+        # A note can have several entries (one per chunk). Drop every entry of
+        # each deleted or modified note, keep everything else in order, then
+        # append the fresh entries for modified and new notes, whatever their
+        # number. (The previous position-based merge assumed one entry per
+        # note: it deleted one chunk of a deleted note and overwrote one chunk
+        # of a modified note, leaving stale chunks behind.)
+        replaced = set(changes["deleted"])
+        replaced.update(c.relative_path for c in changes["modified"])
 
-        # Convert to Python lists (allows dynamic sizing)
-        embeddings_list = list(old_embeddings)
-        metadata_list = list(old_metadata)
+        embeddings_list = []
+        metadata_list = []
+        for emb, meta in zip(old_embeddings, old_metadata):
+            if meta["relative_path"] in replaced:
+                continue
+            embeddings_list.append(emb)
+            metadata_list.append(meta)
 
-        # =========================================================================
-        # STEP 1: DELETE files (REVERSE order - CRITICAL!)
-        # =========================================================================
-        # WHY REVERSE? When you delete index 5, index 6 becomes 5, 7 becomes 6, etc.
-        # If we delete in forward order, our stored indices become invalid.
-        # Reverse order means we delete from the end first, keeping earlier indices stable.
-
-        indices_to_delete = []
-        for path in changes["deleted"]:
-            if path in path_to_idx:
-                indices_to_delete.append(path_to_idx[path])
-
-        # Sort descending (largest index first) to maintain index validity
-        for idx in sorted(indices_to_delete, reverse=True):
-            logger.debug(f"Deleting index {idx}: {metadata_list[idx]['relative_path']}")
-            del embeddings_list[idx]
-            del metadata_list[idx]
-
-        # =========================================================================
-        # STEP 2: UPDATE modified files (rebuild index map after deletions!)
-        # =========================================================================
-        # IMPORTANT: After deletions, positions have shifted. Rebuild the map.
-
-        path_to_idx_after_delete = {}
-        for i, meta in enumerate(metadata_list):
-            path_to_idx_after_delete[meta["relative_path"]] = i
-
-        # new_embeddings contains modified files first, then new files
-        new_idx = 0
-        for content in changes["modified"]:
-            path = content.relative_path
-            if path in path_to_idx_after_delete:
-                current_idx = path_to_idx_after_delete[path]
-                logger.debug(f"Updating index {current_idx}: {path}")
-                embeddings_list[current_idx] = new_embeddings[new_idx]
-                metadata_list[current_idx] = new_metadata[new_idx]
-                new_idx += 1
-
-        # =========================================================================
-        # STEP 3: APPEND new files (always safe - goes at end)
-        # =========================================================================
-        for content in changes["new"]:
-            logger.debug(f"Appending new file: {content.relative_path}")
-            embeddings_list.append(new_embeddings[new_idx])
-            metadata_list.append(new_metadata[new_idx])
-            new_idx += 1
+        for emb, meta in zip(new_embeddings, new_metadata):
+            embeddings_list.append(emb)
+            metadata_list.append(meta)
 
         # Convert back to numpy array
         merged_embeddings = np.array(embeddings_list)
@@ -1142,8 +1099,19 @@ class SynthesisClient:
                     except Exception as e:
                         logger.warning(f"BM25 indexing failed: {e}")
 
-                # Embed only changed files
+                # Embed only changed files; with chunking, a long note becomes
+                # several entries, read again through the chunking reader
                 changed_files = changes["modified"] + changes["new"]
+                if enable_chunking:
+                    expanded = []
+                    for content in changed_files:
+                        expanded.extend(self.pipeline.reader.read_file_chunked(
+                            self.vault_path / content.relative_path,
+                            chunk_size=chunk_size,
+                            chunk_overlap=chunk_overlap,
+                            chunk_threshold=chunk_threshold,
+                        ) or [content])
+                    changed_files = expanded
 
                 if changed_files:
                     logger.info(f"Embedding {len(changed_files)} changed files...")

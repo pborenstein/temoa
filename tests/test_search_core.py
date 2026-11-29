@@ -50,3 +50,27 @@ def test_option_overrides_config_pool():
     run_search(client, "q", SearchOptions(limit=5, rerank=False, time_boost=False, candidate_pool=0),
                config=cfg({"candidate_pool": 100}), vault_path=Path("/v"), vault_name="v")
     assert client.calls == [("search", 15)]
+
+
+def test_output_drops_internal_text_fields(tmp_path):
+    from temoa.search_core import SearchServices
+    (tmp_path / "a.md").write_text("Body of a.")
+
+    class OneResult(RecordingClient):
+        def search(self, query, limit, file_filter=None):
+            return {"results": [{"relative_path": "a.md", "title": "A", "similarity_score": 0.9,
+                                 "content": "full text " * 100}]}
+
+    class Reranker:
+        def rerank(self, query, results, top_k, rerank_top_n):
+            assert results[0]["rerank_text"].startswith("A. Body of a.")  # it did read the note
+            for r in results:
+                r["cross_encoder_score"] = 1.0
+            return results
+
+    outcome = run_search(OneResult(), "q", SearchOptions(limit=5, rerank_text="content", time_boost=False),
+                         config=cfg(), vault_path=tmp_path, vault_name="v",
+                         services=SearchServices(reranker=Reranker()))
+    r = outcome.response["results"][0]
+    assert "content" not in r and "rerank_text" not in r
+    assert r["cross_encoder_score"] == 1.0

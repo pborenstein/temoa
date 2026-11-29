@@ -33,7 +33,8 @@ Temoa reads the first config it finds: `$TEMOA_CONFIG_PATH`, `~/.config/temoa/co
   "index_path": null,
   "default_model": "all-mpnet-base-v2",
   "server": {"host": "0.0.0.0", "port": 8080},
-  "search": {"default_limit": 10, "hybrid_enabled": false}
+  "search": {"default_limit": 10, "hybrid_enabled": false, "rerank_text": "content"},
+  "index": {"enable_chunking": true}
 }
 ```
 
@@ -72,7 +73,7 @@ The server listens on `0.0.0.0` so other machines on the local network and on Ta
 temoa index
 ```
 
-This reads every note, embeds it, and writes the index to `.temoa/` in the vault. It takes minutes on a vault of several thousand notes. Add `--enable-chunking` to embed long notes in full; see [ARCHITECTURE.md](ARCHITECTURE.md#chunking).
+This reads every note, embeds it, and writes the index to `.temoa/` in the vault. With `index.enable_chunking` on, long notes are embedded in full as chunks; for amoxtli (8,100 notes, `all-mpnet-base-v2`) that takes about 36 minutes and makes about 32,000 entries. See [ARCHITECTURE.md](ARCHITECTURE.md#chunking).
 
 ## Run the server
 
@@ -107,7 +108,7 @@ A reindex does not need a restart: the server picks up new index files on its ne
 
 ## Keep the index current
 
-cahuitl's cron job runs `temoa reindex --log-format` every hour at :45 (`cron-temoa-reindex.sh`). `reindex` embeds new and modified notes and drops deleted ones.
+cahuitl's cron job runs `temoa reindex --log-format` every hour at :45 (`cron-temoa-reindex.sh`). `reindex` embeds new and modified notes, chunking long ones when `index.enable_chunking` is on, and drops every entry of deleted ones. A typical run takes seconds; catching up a day of changes took 23 s.
 
 ```
 45 */1 * * * ~/projects/nahuatl-PROJECTS/cahuitl/cron-temoa-reindex.sh

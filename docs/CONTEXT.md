@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-11-28
-last_commit: a837f2d
+last_commit: 41585b8
 branch: main
 ---
 
@@ -10,9 +10,9 @@ branch: main
 
 ## Current Focus
 
-Miss analysis done (MISS-ANALYSIS.md): the cross-encoder scored titles only,
-and incremental reindex drops chunking. Settings built, defaults unchanged,
-waiting on Philip.
+Content reranking and chunking are on for amoxtli (Entry 119); incremental
+reindex corruption of chunked notes is fixed. Next: re-measure with eval and
+let judgments accumulate.
 
 ## Active Tasks
 
@@ -24,7 +24,7 @@ waiting on Philip.
 - [x] Phase 3: `temoa eval` built; first run in SEARCH-QUALITY-PLAN.md (pool 100 not better; semantic > hybrid)
 - [ ] Hybrid advice in the skill: revisit when ~50 searches are judged
 - [x] Misses analyzed: two defects, settings `search.rerank_text`, `index.enable_chunking` (Entry 118)
-- [ ] Philip: turn on `search.rerank_text: content`? turn on `index.enable_chunking` and rebuild (36 min)?
+- [x] Content reranking and chunking on; chunked index installed; reindex merge fixed (Entry 119)
 - [ ] Step 8: `--type` (and `--tag`/`--prop`) as pre-filters; lower priority now
 - [x] Harvest re-run: 122 searches; 23 imported as judgments under `harvest` (`scripts/import_harvest.py`)
 
@@ -36,7 +36,7 @@ None
 
 - Restart the server after any `.py` change, or the CLI falls back to ~4.5 s:
   `launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`. It runs this checkout
-- Served search ~0.3 s; server on `0.0.0.0` for LAN/Tailscale
+- Served search ~0.7 s semantic, ~1.5 s hybrid (content reranking); server on `0.0.0.0`
 - Tests: `TEMOA_SEARCH_LOG` and `TEMOA_NO_SERVER` set in conftest; `test_cli.py`
   holds parity and server-path tests (`via_server` fixture)
 - Daily notes are included by default (documented; skill corrected)
@@ -45,7 +45,6 @@ None
 
 ## Next Session
 
-Philip decides the two settings in MISS-ANALYSIS.md. If content reranking goes
-on: set it in config, restart the server, update docs' default columns and the
-timing (semantic ~0.6 s). A scratch chunked index is in this session's
-scratchpad (`chunked-index/`, `config-chunked.json`) if more evals are wanted.
+Run `temoa eval` against the live index (one `--mode` at a time; MPS memory)
+to confirm the new baseline. Watch cron's reindex log for timing. Backups of
+the pre-chunking index and config are in this session's scratchpad.

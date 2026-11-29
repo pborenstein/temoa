@@ -494,3 +494,20 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none; recommendation in MISS-ANALYSIS.md waits on Philip
 
 **Files**: `2386c7f`, `8ed2808`, see commit
+
+## Entry 119: Content Reranking and Chunking On; Reindex Corruption Fixed (2026-11-28)
+
+**What**: Philip approved both settings and the push. Turned on `search.rerank_text: content` and `index.enable_chunking` in amoxtli's config, installed the chunked index, and found two incremental-reindex defects while catching it up.
+
+**How**:
+- Installed last night's scratch chunked index (backup of the live one in the scratchpad) and ran cron's `temoa reindex --log-format` to catch up 19 h of changes
+- Found: the incremental path never chunked; and `_merge_embeddings` mapped one index position per path, so chunked notes got stale chunks on modify and orphans on delete. The old live index had 79 notes with stale chunks. Rewrote the merge to drop every entry of each changed note and append the new ones; the incremental path chunks through `read_file_chunked`. 6 tests on a real index, 4 fail on the old code
+- Restored the clean scratch index and re-ran the catch-up: 31,915 entries, 0 stale, all 14 long notes changed today chunked. Catch-up took 23 s (was 15 s unchunked)
+- Search JSON leaked `rerank_text` (new) and `content` (hybrid, old); both stripped
+- Served search now ~0.7 s semantic, ~1.5 s hybrid (was ~0.3 s)
+
+**Cron**: still hourly at :45; each run embeds a few more entries per changed long note, so seconds longer
+
+**Decisions**: none new
+
+**Files**: see commit

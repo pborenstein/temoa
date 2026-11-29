@@ -4,12 +4,14 @@ Why judged-relevant notes don't reach the top 10, and what to change first. Done
 
 ## Recommendation
 
-Set `search.rerank_text` to `content`. It is the one change that helped in every comparison: MRR rises from 0.306 to about 0.43, and with hybrid search recall@10 rises from 0.335 to 0.393. It costs about 0.4 s per semantic search. Both settings below are off by default until Philip decides.
+Set `search.rerank_text` to `content`. It is the one change that helped in every comparison: MRR rises from 0.306 to about 0.43, and with hybrid search recall@10 rises from 0.335 to 0.393. It costs about 0.4 s per semantic search.
 
-| Setting | Effect | Decision needed |
-|:--------|:-------|:----------------|
-| `search.rerank_text: "content"` | Cross-encoder reads title, description and the first 1,000 characters of the note instead of title and path | Turn on |
-| `index.enable_chunking: true` | `temoa reindex` keeps chunking long notes instead of eroding it | Turn on, then rebuild the index with `temoa index --enable-chunking` (36 min) |
+Applied to amoxtli on 2026-11-28 evening, along with chunking. The code defaults are unchanged; amoxtli's config sets both.
+
+| Setting | Effect | Status |
+|:--------|:-------|:-------|
+| `search.rerank_text: "content"` | Cross-encoder reads title, description and the first 1,000 characters of the note instead of title and path | On |
+| `index.enable_chunking: true` | `temoa reindex` chunks changed long notes | On; index rebuilt with chunking (31,915 entries) |
 
 ## Where relevant notes are lost
 
@@ -39,6 +41,17 @@ Semantic search results carry no note text, so `reranker.py` fell back to scorin
 Only the `--enable-chunking` flag turned chunking on, and cron's hourly `temoa reindex` doesn't pass it. Every re-embedded note lost its chunks: 177 of the 2,929 notes long enough to chunk still were. For the other 2,752, semantic search sees only the first ~2,500 characters. The relevant notes that were missed had a median length of 5,844 characters, against 3,827 for those found.
 
 `index.enable_chunking` now sets the default for `temoa index`, `temoa reindex` and `POST /reindex`.
+
+### Incremental reindex corrupted chunked notes
+
+Turning chunking on exposed two more defects in incremental reindex, both fixed on 2026-11-28:
+
+| Defect | Effect |
+|:-------|:-------|
+| The incremental path never chunked, whatever the setting | Every changed long note was re-embedded whole |
+| The merge assumed one index entry per note | Deleting a chunked note removed only one chunk; modifying one overwrote one chunk and left the rest stale |
+
+The index from before the fix held 79 notes with stale chunks beside their current entry. The rebuilt index has none, and every long note changed since the rebuild is chunked.
 
 ## Measurements
 
