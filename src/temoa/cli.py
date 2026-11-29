@@ -832,7 +832,7 @@ def judge(search_id, used, irrelevant, missed, found_by, judge_name, session, va
 @click.option("--rerank-text", "rerank_texts", multiple=True, type=click.Choice(["title", "content"]),
               help="What the cross-encoder reads; repeat to compare. Default: from config")
 @click.option("--time-boost/--no-time-boost", "time_boost", default=True, help="Recency boost (default: on)")
-@click.option("--judge", "judges", multiple=True, help="Use only this judge's verdicts (agent, harvest, philip); repeatable")
+@click.option("--judge", "judges", multiple=True, help="Use only this judge's verdicts (agent, harvest, philip, claude); repeatable")
 @click.option("--detail", is_flag=True, help="Show the rank of every relevant path, per search")
 @click.option("--vault", default=None, type=click.Path(exists=True), help="Vault path (default: from config)")
 @click.option("--json", "output_json", is_flag=True, help="Output as JSON")

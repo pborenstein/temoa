@@ -214,7 +214,7 @@ Runs every judged search's query again, in this process, against the current ind
 | `--pool N` | Candidate pool to test; repeat to compare. `0` means `limit × 3` (the default); `100` was the floor tried on 2026-11-28. Default: the config |
 | `--rerank-text title\|content` | What the cross-encoder reads; repeat to compare. Default: the config |
 | `--rerank` / `--no-rerank`, `--time-boost` / `--no-time-boost` | Apply to every row |
-| `--judge NAME` | Count only this judge's verdicts (`agent`, `harvest`, `philip`); repeatable |
+| `--judge NAME` | Count only this judge's verdicts (`agent`, `harvest`, `philip`, `claude`); repeatable. Reference baseline: `--judge philip --judge claude` |
 | `--detail` | Per search: recall, reciprocal rank, and the rank of each relevant note (`-` when outside the top 10) |
 
 A run over 25 searches and four configurations takes about two minutes. Treat differences smaller than a few relevant notes as noise until there are more judged searches. A long run with content reranking can exhaust GPU memory (`MPS backend out of memory`); run one `--mode` at a time.

@@ -542,3 +542,19 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none; DEC-107 marked under review
 
 **Files**: `67356f8`, `f68e827`
+
+## Entry 122: Pooled Review; Content Reranking Confirmed; Claude as Judge (2026-11-29)
+
+**What**: Graded every note in the top 10 of both reranking settings for the 21 judged searches, then re-ran the eval. Content reranking stays.
+
+**Why**: On Philip's grades alone, title reranking looked better, but his sheet only listed notes the old title-reranked pipeline returned. Philip also said grading by hand asks more of him than he can sustain (it's easier to approve than to look), so Claude does the judging from here.
+
+**How**:
+- `scripts/pool_top_results.py`: top 10 per search under title and content reranking, semantic and hybrid; 421 notes, 101 already graded by Philip, 320 left
+- Claude read each note's title, description and opening and recorded relevant or not with a one-line reason: judge `claude` (7 used, 69 missed, 244 irrelevant), reasons in `.temoa/claude-judgments.jsonl`. Blind calibration on 30 of Philip's notes: 25 agree; the 5 differences are Claude stricter on loosely related notes
+- `temoa eval --judge philip --judge claude`: first result relevant 18 of 21 in three settings, 17 in hybrid+content; relevant notes in the top 10 (of 143): semantic 83 → 94, hybrid 80 → 99 with content reranking
+- Harvest judgments retired for decisions (Philip agreed with 13 of 42 harvested misses)
+
+**Decisions**: DEC-107 confirmed (status updated)
+
+**Files**: see commit

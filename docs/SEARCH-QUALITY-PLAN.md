@@ -145,6 +145,19 @@ Run it before and after one change. This is the methodology already in IMPLEMENT
 
 The same evening, a review rejected 23 noisy harvested "missed" judgments (MISS-ANALYSIS.md, Judgment noise). **Reviewed baseline**, 21 judged searches, live setting: semantic 0.505 / 0.458, hybrid 0.526 / 0.442 (title: 0.420 / 0.381 and 0.369 / 0.370). Compare later changes against these.
 
+**Pooled review, 2026-11-29.** Philip graded the 21 judged searches in the review sheet (`temoa review`; 52 used, 59 irrelevant, 15 missed). On his grades alone title reranking looked better, but his sheet listed only notes the old, title-reranked pipeline had returned. So every note in the top 10 of either setting, in either mode, was graded: 101 already by Philip, 320 by Claude (judge `claude`; verdict and reason per note in `.temoa/claude-judgments.jsonl`). Claude matched Philip on 25 of 30 blind calibration notes; all 5 differences were Claude calling a loosely related note not relevant.
+
+Result, judges `philip` + `claude`, 21 searches, 143 relevant notes:
+
+| Mode | Cross-encoder reads | First result relevant | Relevant notes in top 10 | recall@10 / MRR |
+|:-----|:--------------------|:----------------------|:-------------------------|:----------------|
+| semantic | title | 18 of 21 | 83 | 0.636 / 0.906 |
+| semantic | content | 18 of 21 | 94 | 0.728 / 0.921 |
+| hybrid | title | 18 of 21 | 80 | 0.604 / 0.900 |
+| hybrid | content | 17 of 21 | 99 | 0.754 / 0.893 |
+
+Content reranking stays (DEC-107). This is the reference baseline: `temoa eval --judge philip --judge claude`. Harvest judgments are no longer used for decisions (Philip agreed with 13 of 42 harvested misses). Pooling script: `scripts/pool_top_results.py`.
+
 Candidates already on the list, in the order the example suggests:
 
 1. Position-aware reranker blending (qmd's ratio by rank), aimed at BM25 floods.
