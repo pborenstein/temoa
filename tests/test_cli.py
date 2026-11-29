@@ -187,6 +187,14 @@ def test_text_output(vault):
     assert "Projects/garden.md" in result.output
 
 
+def test_output_says_how_to_judge(vault, isolated_search_log):
+    result = CliRunner().invoke(main, ["search", "compost garden", "--no-rerank"])
+    log_id = int(result.output.split("[search ")[1].split("]")[0])
+    assert f"record it: temoa judge {log_id} --used PATH" in result.output
+    data = search("compost garden", "--no-rerank")
+    assert data["judge"] == f"temoa judge {data['log_id']} --used PATH --irrelevant PATH --missed PATH"
+
+
 def test_search_is_logged_to_isolated_log(vault, isolated_search_log):
     log = SearchLog(isolated_search_log)
     asyncio.run(log.init())

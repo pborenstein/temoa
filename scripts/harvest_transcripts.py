@@ -34,6 +34,8 @@ from pathlib import Path
 # Invoked, not quoted: preceded by start, whitespace, or a shell operator
 SEARCH_RE = re.compile(r"(?:^|(?<=[\s;&|(]))temoa\s+search\b")
 HEADER = "Search results for: "
+# Lines the CLI prints between the header and the results
+HEADER_LINES = ("Expanded to: ", "Once you know what helped, record it: ")
 RESULT_RE = re.compile(r"^(\d+)\. .*\n[ \t]+(\S.*?\.md)[ \t]*$", re.MULTILINE)
 RELPATH_RE = re.compile(r'"relative_path":\s*("(?:[^"\\]|\\.)*")')
 PERSISTED_RE = re.compile(r"Full output saved to: (\S.*?\.txt)")
@@ -194,11 +196,12 @@ def parse_text_output(text):
         if (m := re.match(r"(.*) \((\w+)\)$", header)):
             header, mode = m.group(1), m.group(2)
         # The result block ends at the first unindented line that isn't "N. title"
+        # or one of the lines the CLI prints under the header
         lines = body.split("\n")
         end = len(lines)
         for i, ln in enumerate(lines):
             if ln and not ln[0].isspace() and not re.match(r"\d+\. ", ln) \
-                    and ln != "No results found.":
+                    and ln != "No results found." and not ln.startswith(HEADER_LINES):
                 end = i
                 break
         block = "\n".join(lines[:end])

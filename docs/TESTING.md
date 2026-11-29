@@ -1,7 +1,7 @@
 # Temoa Testing Guide
 
 **Last Updated**: 2026-11-28
-**Test Baseline**: 292 passed, 0 failed, 0 skipped
+**Test Baseline**: 296 passed, 0 failed, 0 skipped
 
 ---
 
@@ -55,11 +55,11 @@ uv run python -m pytest --cov=src/temoa --cov-report=html
 | Feature | Test File | Tests |
 |---------|-----------|-------|
 | Chunking | `test_chunking.py` | 19 |
-| CLI search, CLI/server parity, CLI via server + fallback, search identity, judge, eval, vaults | `test_cli.py` | 85 |
+| CLI search, CLI/server parity, CLI via server + fallback, search identity, judge, eval, vaults | `test_cli.py` | 86 |
 | Configuration | `test_config.py` | 8 |
 | Edge Cases | `test_edge_cases.py` | 21 |
 | Eval scoring | `test_evaluation.py` | 5 |
-| Transcript harvester | `test_harvest_transcripts.py` | 12 |
+| Transcript harvester | `test_harvest_transcripts.py` | 15 |
 | Index reload (server sees CLI reindex) | `test_index_reload.py` | 6 |
 | Pipeline | `test_pipeline.py` | 32 |
 | Incremental reindex on a chunked index | `test_reindex.py` | 6 |

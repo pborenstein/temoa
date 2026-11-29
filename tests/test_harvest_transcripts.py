@@ -154,6 +154,19 @@ def test_text_header_with_search_id():
     assert sections == [("torah lishmah", "semantic", ["L/Formulations/Torah lishmah.md"], 628)]
 
 
+def test_text_judge_hint_and_expansion_lines():
+    """Lines the CLI prints under the header don't end the result block."""
+    text = ("\nSearch results for: torah lishmah (semantic) [search 628]\n"
+            "Once you know what helped, record it: temoa judge 628 --used PATH --irrelevant PATH --missed PATH\n\n"
+            "1. Torah lishmah\n   L/Formulations/Torah lishmah.md\n   Similarity: 0.788\n")
+    sections, _ = harvest.parse_text_output(text)
+    assert sections == [("torah lishmah", "semantic", ["L/Formulations/Torah lishmah.md"], 628)]
+    text = ("\nSearch results for: torah [search 7]\nExpanded to: torah lishmah study\n\n"
+            "1. Torah lishmah\n   L/Formulations/Torah lishmah.md\n   Similarity: 0.788\n")
+    sections, _ = harvest.parse_text_output(text)
+    assert sections[0][2] == ["L/Formulations/Torah lishmah.md"]
+
+
 def test_text_header_without_search_id():
     sections, _ = harvest.parse_text_output("Search results for: q (hybrid)\n\nNo results found.\n")
     assert sections == [("q", "hybrid", [], None)]

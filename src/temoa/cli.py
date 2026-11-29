@@ -237,18 +237,27 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
         original_query = query
         expanded_query_str = result_data.get('expanded_query')
 
+        # Agents run `temoa search` directly, without the skill that asks for
+        # judgments, so the output itself says how to record one
+        log_id = result_data.get('log_id')
+        judge_cmd = (f"temoa judge {log_id} --used PATH --irrelevant PATH --missed PATH"
+                     if log_id is not None else None)
+
         if output_json:
+            if judge_cmd:
+                result_data = {**result_data, "judge": judge_cmd}
             click.echo(json.dumps(result_data, indent=2))
         else:
             search_mode_str = result_data.get('search_mode', 'semantic')
-            log_id = result_data.get('log_id')
             id_str = f" [search {log_id}]" if log_id is not None else ""
             if expanded_query_str:
                 click.echo(f"\nSearch results for: {click.style(original_query, fg='cyan', bold=True)}{id_str}")
                 click.echo(click.style(f"Expanded to: {expanded_query_str}", dim=True))
-                click.echo()
             else:
-                click.echo(f"\nSearch results for: {click.style(query, fg='cyan', bold=True)} ({search_mode_str}){id_str}\n")
+                click.echo(f"\nSearch results for: {click.style(query, fg='cyan', bold=True)} ({search_mode_str}){id_str}")
+            if judge_cmd:
+                click.echo(click.style(f"Once you know what helped, record it: {judge_cmd}", dim=True))
+            click.echo()
 
             if not results:
                 click.echo("No results found.")

@@ -73,10 +73,11 @@ Daily notes are included unless excluded with `--exclude-type daily` or `--exclu
 | `--session ID` | Session id to record in the search log |
 | `--vault PATH` | Search another configured vault |
 
-Text output starts with a header line that names the query, the mode and the search id, then lists each result's title, vault-relative path, score, description and tags:
+Text output starts with a header line that names the query, the mode and the search id, and a line with the `temoa judge` command for this search, then lists each result's title, vault-relative path, score, description and tags. The judge line is there because agents run `temoa search` directly, without the skill that asks for judgments:
 
 ```
 Search results for: torah lishmah (semantic) [search 635]
+Once you know what helped, record it: temoa judge 635 --used PATH --irrelevant PATH --missed PATH
 
 1. Torah lishmah — or cover?
    L/Formulations/Torah lishmah — or cover.md
@@ -99,6 +100,7 @@ Search results for: torah lishmah (semantic) [search 635]
 | `filtered_count` | Results removed `by_score`, `by_status`, `by_query_filter`, and `total_removed` |
 | `served_by` | `server` or `local` |
 | `log_id` | Row id in the search log; `temoa judge` takes it |
+| `judge` | The `temoa judge` command for this search, with PATH placeholders |
 
 Each result carries:
 
