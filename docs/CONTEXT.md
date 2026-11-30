@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-11-29
-last_commit: 8662ec9
+last_commit: f048a15
 branch: main
 ---
 
@@ -11,7 +11,7 @@ branch: main
 ## Current Focus
 
 Claude is the working relevance judge: content reranking confirmed by a pooled
-review (Entry 122), and `/judge-batch` now grows the test set from the search
+review (Entry 122), and `/tlatecpana:judge-batch` now grows the test set from the search
 log (Entry 123). Philip doesn't grade by hand; he makes decisions.
 
 ## Active Tasks
@@ -20,13 +20,13 @@ log (Entry 123). Philip doesn't grade by hand; he makes decisions.
 - [x] Judge hint in search output; `temoa review` sheet (Entry 121)
 - [x] Pooled review; DEC-107 confirmed; judge `claude` (Entry 122)
 - [x] Agents don't judge (they pipe `--json` through python and never see the hint); batch judging set up instead (Entry 123)
-- [ ] Run `/judge-batch` until ~50 searches are judged
+- [ ] Run `/tlatecpana:judge-batch` until ~50 searches are judged (24 now)
 - [ ] Then compare hybrid vs semantic as the default (`temoa eval --judge philip --judge claude`)
 - [ ] Step 8: `--type`, `--tag`, `--prop` as pre-filters; low priority
 
 ## Blockers
 
-None. `main` is ahead of `origin` (not pushed; ask before pushing)
+None. temoa and tlatecpana pushed and in sync with origin (2026-11-29)
 
 ## Context
 
@@ -38,5 +38,5 @@ None. `main` is ahead of `origin` (not pushed; ask before pushing)
 
 ## Next Session
 
-Run `/judge-batch` (15 searches a run) until about 50 searches are judged,
+Run `/tlatecpana:judge-batch` (15 searches a run, any session) until about 50 searches are judged,
 then compare hybrid vs semantic as the default mode.
