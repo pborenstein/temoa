@@ -692,6 +692,7 @@ In 2026 Temoa grew into a full web app, cut itself back to a search engine, and 
 | Jan – Mar 2026 | The workbench: harness, explorer, graph, filters | v1.0.0 (2026-03-28) | Entries 46-90, `archive/chronicles-v1/` |
 | Apr 2026 | Research and doubt | v1.1.0 (2026-04-18), last with UI | Entries 91-95 |
 | May – Jul 2026 | v2.0: the second shedding | v2.0.0 (2026-06-07), v2.1.0 (2026-07-04) | Entries 96-103 |
+| Jul – Oct 2026 | Fallow: other projects, the log fills | none | none |
 | Oct – Nov 2026 | Agents become the users | v2.2.0 (2026-10-22), v2.3.0 (2026-11-28) | Entries 104-119 |
 
 ---
@@ -778,6 +779,16 @@ Every search started being logged to `.temoa/search_log.db` (Entry 101): query, 
 
 ---
 
+## Fallow (Jul – Oct 2026)
+
+From July 6 to October 22, about three and a half months, the temoa repo has no commits. The project heatmap shows the gap: almost nothing from mid-July through September.
+
+Work went to other projects. Temoa kept running: agents searched through the CLI, cron reindexed hourly, and every search went into the log started on June 8. That was deliberate: let real search results accumulate, then come back with data instead of guesses. The log gained 198 searches during the gap.
+
+When work resumed on October 22, the first thing done was to read that log and the Claude Code transcripts behind it. That reading produced the search-quality plan, the finding that agents check Temoa's results with grep, and the finding that nothing had called the server since April.
+
+---
+
 ## Agents Become the Users (Oct – Nov 2026)
 
 ### Nobody Calls the Server (Oct 22)
@@ -859,6 +870,10 @@ May 30, 2026: v2.0 rebuild (DEC-098)
 Jul 4, 2026: Synthesis folded in (DEC-104)
   ↓
   The foundation becomes a package
+  ↓
+Jul – Oct 2026: Fallow
+  ↓
+  Other projects; 198 searches accumulate in the log
   ↓
 Oct 22, 2026: Agents are the only callers
   ↓
