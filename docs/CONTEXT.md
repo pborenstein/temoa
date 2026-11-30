@@ -32,7 +32,7 @@ None. `main` is ahead of `origin` (not pushed; ask before pushing)
 
 - Reference eval: `temoa eval --judge philip --judge claude`. Semantic+content: first result right 18/21, 94 of 143 relevant notes in top 10; hybrid+content 17/21, 99
 - Don't ask Philip to grade results; report in plain words ("right note first in 18 of 21"), not MRR (memory: feedback-no-manual-grading)
-- Test set grows by `/judge-batch` (project skill; `scripts/judge_batch.py prepare` / `record`): Claude grades pooled top-10 notes of logged searches as judge `claude`. 24 searches judged; ~375 waiting
+- Test set grows by `/judge-batch` (tlatecpana skill, any session; runs this repo's `scripts/judge_batch.py prepare` / `record`): Claude grades pooled top-10 notes of logged searches as judge `claude`. 24 searches judged; ~375 waiting
 - Install `temoa` with `scripts/install-tool.sh` (pinned to `uv.lock`); restart the server after any `.py` change
 - Harvest judgments: not used for decisions (Philip agreed with 13 of 42 harvested misses)
 

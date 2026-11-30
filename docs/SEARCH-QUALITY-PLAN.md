@@ -158,7 +158,7 @@ Result, judges `philip` + `claude`, 21 searches, 143 relevant notes:
 
 Content reranking stays (DEC-107). This is the reference baseline: `temoa eval --judge philip --judge claude`. Harvest judgments are no longer used for decisions (Philip agreed with 13 of 42 harvested misses). Pooling and grading are now one procedure, below.
 
-**Batch judging (from 2026-11-29).** Agents almost never record judgments: they pipe `--json` through python and never see the judge hint. Claude grades logged searches in batches instead: `/judge-batch` in a session in this repo runs `scripts/judge_batch.py prepare` (picks unjudged real searches, pools the top 10 of semantic and hybrid), Claude writes a verdict and reason per note, and `record` stores them under `claude`. About 380 logged searches qualify. Re-run the comparisons once 50 or more searches are judged.
+**Batch judging (from 2026-11-29).** Agents almost never record judgments: they pipe `--json` through python and never see the judge hint. Claude grades logged searches in batches instead: `/tlatecpana:judge-batch` (the skill lives in the tlatecpana plugin; it runs from vault or repo sessions) runs `scripts/judge_batch.py prepare` (picks unjudged real searches, pools the top 10 of semantic and hybrid), Claude writes a verdict and reason per note, and `record` stores them under `claude`. About 380 logged searches qualify. Re-run the comparisons once 50 or more searches are judged.
 
 Candidates already on the list, in the order the example suggests:
 

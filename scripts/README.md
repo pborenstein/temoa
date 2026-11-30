@@ -15,7 +15,7 @@ One-off tools that are not part of the `temoa` CLI. Run them from the repo root.
 | `judge_batch.py prepare` | Picks real, unjudged searches from the log, reruns them in semantic and hybrid mode, and writes excerpt batches of every ungraded top-10 note to `<index dir>/judge-batch/` |
 | `judge_batch.py record` | Stores Claude's `verdicts.txt` (`<id> R|N <reason>`) as judge `claude`; reasons go to `<index dir>/claude-judgments.jsonl` |
 
-The procedure is the `judge-batch` project skill (`.claude/skills/judge-batch/SKILL.md`): run `/judge-batch` in a session in this repo.
+The procedure is the `judge-batch` skill in the tlatecpana plugin: `/tlatecpana:judge-batch` in any session, vault or repo. It runs this script with `uv run --project`.
 
 ## Search-quality harvest (Phase 0)
 

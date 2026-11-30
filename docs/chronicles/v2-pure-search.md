@@ -561,7 +561,7 @@ make the history navigable and give users a way to run back to the UI version.
 
 ## Entry 123: Batch Judging Set Up (2026-11-29)
 
-**What**: `scripts/judge_batch.py` and the `judge-batch` project skill: Claude grades logged searches in batches, as judge `claude`, to grow the test set.
+**What**: `scripts/judge_batch.py` and the `judge-batch` skill (moved the same evening to the tlatecpana plugin, which is private and runs in vault sessions): Claude grades logged searches in batches, as judge `claude`, to grow the test set.
 
 **Why**: The two real agent searches since the judge hint shipped got no judgments. The transcript shows why: the agent ran `temoa search --json 2>/dev/null | python3 -c ...`, which keeps only the results, so the hint never reached it.
 
