@@ -558,3 +558,19 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-107 confirmed (status updated)
 
 **Files**: see commit
+
+## Entry 123: Batch Judging Set Up (2026-11-29)
+
+**What**: `scripts/judge_batch.py` and the `judge-batch` project skill: Claude grades logged searches in batches, as judge `claude`, to grow the test set.
+
+**Why**: The two real agent searches since the judge hint shipped got no judgments. The transcript shows why: the agent ran `temoa search --json 2>/dev/null | python3 -c ...`, which keeps only the results, so the hint never reached it.
+
+**How**:
+- `prepare`: picks searches newest first, skipping this repo's sessions, errors, empty results, limits outside 5-20 (probes, tools, tests), queries over 100 characters and queries already judged; pools the top 10 of semantic and hybrid; writes excerpt batches to `<index dir>/judge-batch/`
+- `record`: refuses unless every note has a verdict; stores `used`/`missed`/`irrelevant` under `claude`, appends reasons to `claude-judgments.jsonl`, clears the batch
+- First run, 3 searches, 39 notes (11 relevant). 24 searches now judged by philip or claude; 375 qualify
+- `scripts/pool_top_results.py` removed (folded in); 2 tests
+
+**Decisions**: none
+
+**Files**: see commit

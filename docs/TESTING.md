@@ -1,7 +1,7 @@
 # Temoa Testing Guide
 
 **Last Updated**: 2026-11-28
-**Test Baseline**: 306 passed, 0 failed, 0 skipped
+**Test Baseline**: 308 passed, 0 failed, 0 skipped
 
 ---
 
@@ -65,6 +65,7 @@ uv run python -m pytest --cov=src/temoa --cov-report=html
 | Incremental reindex on a chunked index | `test_reindex.py` | 6 |
 | Reranker | `test_reranker.py` | 9 |
 | Review sheet and record | `test_review.py` | 10 |
+| Batch judging selection and checks | `test_judge_batch.py` | 2 |
 | Search core (candidate pool, output fields) | `test_search_core.py` | 9 |
 | Search Log | `test_search_log.py` | 12 |
 | Server | `test_server.py` | 14 |

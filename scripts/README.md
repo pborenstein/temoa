@@ -8,6 +8,15 @@ One-off tools that are not part of the `temoa` CLI. Run them from the repo root.
 |:-------|:-------------|
 | `install-tool.sh` | Installs `temoa` in `~/.local/bin` as an editable uv tool pinned to `uv.lock`, so agents and cron run the same library versions as the server and tests. Rerun after `uv.lock` changes |
 
+## Batch judging
+
+| Script | What it does |
+|:-------|:-------------|
+| `judge_batch.py prepare` | Picks real, unjudged searches from the log, reruns them in semantic and hybrid mode, and writes excerpt batches of every ungraded top-10 note to `<index dir>/judge-batch/` |
+| `judge_batch.py record` | Stores Claude's `verdicts.txt` (`<id> R|N <reason>`) as judge `claude`; reasons go to `<index dir>/claude-judgments.jsonl` |
+
+The procedure is the `judge-batch` project skill (`.claude/skills/judge-batch/SKILL.md`): run `/judge-batch` in a session in this repo.
+
 ## Search-quality harvest (Phase 0)
 
 Phase 0 of `docs/SEARCH-QUALITY-PLAN.md`: mine Claude Code transcripts for `temoa search` calls and what the agent did next, as candidate judgments for review.

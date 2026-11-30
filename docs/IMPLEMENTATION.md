@@ -95,7 +95,8 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Search output prints the `temoa judge` command (agents never load the skill) — Entry 121
 - [x] `temoa review sheet` / `record`: grade judged searches in Obsidian; Philip graded all 21 — Entry 121
 - [x] Pooled review: Claude graded 320 unjudged top-10 notes; content reranking confirmed (DEC-107) — Entry 122
-- [ ] Check that agents call `temoa judge` now that the output asks; vault CLAUDE.md line if not
+- [x] Agents don't judge (filtered output); batch judging by Claude: `scripts/judge_batch.py`, `/judge-batch` skill — Entry 123
+- [ ] Grow the test set to ~50 judged searches with `/judge-batch`, then compare hybrid vs semantic default
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)
 - [ ] Zeitgeist snapshot chunking (see ZEITGEIST-INTEGRATION.md)
