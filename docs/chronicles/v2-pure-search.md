@@ -574,3 +574,20 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none
 
 **Files**: see commit
+
+## Entry 124: Architecture Review; Tag Boost Is the BM25 Flood (2026-12-03)
+
+**What**: A review of the whole codebase at v2.3.0, `docs/ARCHITECTURAL-REVIEW-2026-12.md`: defects, where search time goes, cleanup, directions in three priorities. No code changed.
+
+**How**:
+- Read all of `src/temoa/`, `scripts/`, the config and the design docs; then checked what could be checked against the live index and search log, read-only
+- Replayed the flood query from SEARCH-QUALITY-PLAN (Josiah, 622 BCE) on the live BM25 index. With the tag boost, as temoa runs it, the top 8 are timeline and reference notes at 160-310, and they include the three floods in the worked example (204.9 then, 202.9 now). With `tag_boost=1` the top 4 are "Josiah's reform", "Deuteronomy (core)", "when did Jews start sacrificing..." and "Has the Name of King Josiah's Trusted Official". The boost fires through the substring fallback: the query's "in" matches `data-modeling`, `project-tracking`, `timeline-project`
+- Tokenizer: 218,533 of 439,724 distinct BM25 tokens (50%) keep punctuation glued on (`josiah`, `josiah.`, `josiah's`, `josiah’s`)
+- Live BM25 index is whole-file, 8,453 documents beside 32,478 semantic entries: cron's incremental reindex replaces the chunked BM25 a full index builds
+- Candidate pool: the top 30 entries were a median of 22 files (13 at the least) over 12 queries; one note has 351 chunks
+- Time, served searches since 2026-11-27 (medians): semantic at limit 5, retrieval 434 ms, rerank 252 ms, total 704 ms; hybrid at limit 30, total 5,980 ms. Retrieval is mostly loading the index files on every search (214 ms), then the Python similarity loop (90 ms); the same top 30 by matrix product takes 3 ms
+- From reading only: `chunk_start` applied to raw markdown, titles not embedded, embedding saves not atomic, `--vault` rejects vault names, the vault's `model` ignored in several places, handlers blocking the event loop
+
+**Decisions**: none. The review asks for BM25 and the chunk/rerank defects to be fixed before hybrid is compared with semantic; Philip decides
+
+**Files**: `docs/ARCHITECTURAL-REVIEW-2026-12.md`, see commit

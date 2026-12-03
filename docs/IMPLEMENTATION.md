@@ -12,7 +12,7 @@
 **Project**: Temoa - Local Semantic Search Server for Obsidian Vault
 **Created**: 2025-11-18
 **Status**: Search Quality Experimentation 🔵 ACTIVE
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-03
 **Current Version**: 2.3.0
 **Current Branch**: `main`
 
@@ -97,6 +97,10 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Pooled review: Claude graded 320 unjudged top-10 notes; content reranking confirmed (DEC-107) — Entry 122
 - [x] Agents don't judge (filtered output); batch judging by Claude: `scripts/judge_batch.py`, `/judge-batch` skill (tlatecpana) — Entry 123
 - [ ] Grow the test set to ~50 judged searches with `/judge-batch`, then compare hybrid vs semantic default
+- [x] Architecture review of v2.3.0: defects, where search time goes, cleanup, directions — `ARCHITECTURAL-REVIEW-2026-12.md`, Entry 124
+- [ ] Philip chooses from the review what to act on, and in what order
+- [ ] Review Priority 1, before the hybrid-vs-semantic comparison: BM25 tag boost and tokenizer; `index` and `reindex` build BM25 at different granularity; candidate pool counts chunks, not notes; `note_text_for_rerank` offsets; titles not embedded
+- [ ] Review Priority 2: cache the index instead of loading it per search; matrix-product similarity; atomic embedding saves; metadata-mask pre-filters (step 8 of MODERNIZATION.md); non-blocking server handlers; model and `--vault` fixes
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)
 - [ ] Zeitgeist snapshot chunking (see ZEITGEIST-INTEGRATION.md)
