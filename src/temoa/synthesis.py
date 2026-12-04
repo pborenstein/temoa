@@ -210,6 +210,20 @@ def deduplicate_chunks(
     return deduplicated
 
 
+def _to_bm25_documents(vault_content) -> List[Dict[str, Any]]:
+    """Convert whole-file VaultContent objects to BM25 document dicts."""
+    return [
+        {
+            "relative_path": content_obj.relative_path,
+            "title": content_obj.title,
+            "content": content_obj.content,
+            "tags": content_obj.tags,
+            "frontmatter": content_obj.frontmatter,
+        }
+        for content_obj in vault_content
+    ]
+
+
 class SynthesisError(SearchError):
     """Synthesis operation failed"""
     pass
@@ -562,48 +576,18 @@ class SynthesisClient:
             # Get max BM25 score for relative scoring
             max_bm25 = bm25_results[0].get('bm25_score', 1.0) if bm25_results else 1.0
 
-            # Boost top BM25 results with tag matches (regardless of semantic presence)
-            # This is crucial: when a doc appears in both lists but ranks poorly in semantic,
-            # RRF averages the ranks and can bury a perfect BM25 tag match.
-            for idx, bm25_result in enumerate(bm25_results[:10]):  # Top 10 BM25
+            # Apply conservative boost for top-10 BM25-only results so strong
+            # exact-keyword hits aren't buried by RRF when absent from semantic.
+            for bm25_result in bm25_results[:10]:
                 path = bm25_result.get('relative_path')
-                bm25_score = bm25_result.get('bm25_score', 0)
-                tags_matched = bm25_result.get('tags_matched', [])
-
-                # Only boost if tags were matched (the whole point of this feature)
-                if tags_matched:
-                    # Find this result in merged_results and boost it
+                if path not in semantic_paths:
+                    bm25_score = bm25_result.get('bm25_score', 0)
                     for merged_result in merged_results:
                         if merged_result.get('relative_path') == path:
-                            old_rrf = merged_result.get('rrf_score', 0)
-
-                            # AGGRESSIVE TAG BOOST
-                            # Tag-matched results get AGGRESSIVE boost (can exceed max_rrf)
-                            # This ensures tag queries surface the right results
                             score_ratio = bm25_score / max_bm25
-
-                            # AGGRESSIVE: Tag-matched results range from 1.5x to 2.0x max_rrf
-                            # This allows tag queries to dominate
-                            boost_multiplier = 1.5 + (score_ratio * 0.5)  # Range: 1.5 to 2.0
-
-                            artificial_rrf = max_rrf * boost_multiplier
-                            merged_result['rrf_score'] = artificial_rrf
-                            merged_result['tag_boosted'] = True  # Mark for reranker to preserve
-                            merged_result['tags_matched'] = tags_matched  # Which tags triggered boost
-
-                            logger.debug(f"Boosting tag-matched result: {merged_result.get('title')} (BM25: {bm25_score:.3f}, ratio: {score_ratio:.2f}, old RRF: {old_rrf:.4f}, new RRF: {artificial_rrf:.4f})")
+                            boost_multiplier = score_ratio * 0.95  # Conservative: 0 to 0.95
+                            merged_result['rrf_score'] = max_rrf * boost_multiplier
                             break
-                else:
-                    # Apply conservative boost for BM25-only results without tags
-                    if path not in semantic_paths:
-                        for merged_result in merged_results:
-                            if merged_result.get('relative_path') == path:
-                                old_rrf = merged_result.get('rrf_score', 0)
-                                score_ratio = bm25_score / max_bm25
-                                boost_multiplier = score_ratio * 0.95  # Conservative: 0 to 0.95
-                                artificial_rrf = max_rrf * boost_multiplier
-                                merged_result['rrf_score'] = artificial_rrf
-                                break
 
             # Re-sort by RRF score
             merged_results.sort(key=lambda x: x.get('rrf_score', 0), reverse=True)
@@ -971,23 +955,19 @@ class SynthesisClient:
 
                 logger.info(f"Read {len(vault_content)} files from vault")
 
-                # Build BM25 index (fast - takes seconds)
+                # Build BM25 index from whole files (same granularity as incremental
+                # reindex, even when semantic embeddings are chunked).
                 if self.bm25_index is not None:
                     logger.info("Building BM25 keyword index...")
                     if show_progress:
                         print(f"Building BM25 keyword index...")
                     try:
-                        documents = []
-                        for content_obj in vault_content:
-                            doc = {
-                                'relative_path': content_obj.relative_path,
-                                'title': content_obj.title,
-                                'content': content_obj.content,
-                                'tags': content_obj.tags,
-                                'frontmatter': content_obj.frontmatter
-                            }
-                            documents.append(doc)
-
+                        bm25_content = (
+                            self.pipeline.reader.read_vault(enable_chunking=False, show_progress=False)
+                            if enable_chunking
+                            else vault_content
+                        )
+                        documents = _to_bm25_documents(bm25_content)
                         self.bm25_index.build(documents)
                         logger.info(f"✓ BM25 index built: {len(documents)} documents")
                         if show_progress:
@@ -995,11 +975,12 @@ class SynthesisClient:
                     except Exception as e:
                         logger.warning(f"BM25 indexing failed: {e}")
 
-                # Build semantic embeddings (slow - takes minutes)
+                # Build semantic embeddings (slow - takes minutes).
+                # Keep the previous index on disk until save_embeddings() swaps
+                # the new files into place atomically, so search stays live.
                 logger.info("Building semantic embeddings (this may take several minutes)...")
                 if show_progress:
                     print(f"Loading embedding model ({self.model_name}) and preparing {len(vault_content)} items...")
-                self.pipeline.store.clear()
 
                 texts = [content.content for content in vault_content]
                 embeddings = self.pipeline.engine.embed_texts(texts, show_progress=show_progress)
@@ -1081,17 +1062,7 @@ class SynthesisClient:
                     if show_progress:
                         print(f"Rebuilding BM25 keyword index...")
                     try:
-                        documents = []
-                        for content_obj in vault_content:
-                            doc = {
-                                'relative_path': content_obj.relative_path,
-                                'title': content_obj.title,
-                                'content': content_obj.content,
-                                'tags': content_obj.tags,
-                                'frontmatter': content_obj.frontmatter
-                            }
-                            documents.append(doc)
-
+                        documents = _to_bm25_documents(vault_content)
                         self.bm25_index.build(documents)
                         logger.info(f"✓ BM25 index rebuilt: {len(documents)} documents")
                         if show_progress:

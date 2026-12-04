@@ -296,6 +296,12 @@ def note_text_for_rerank(result: dict, vault_path, max_chars: int = RERANK_TEXT_
             _, body = parse_content(f.read_text(encoding="utf-8", errors="ignore"))
             start = result.get("chunk_start") if result.get("is_chunk") else None
             if start:
+                # NOTE: chunk_start is an offset into the cleaned embedding text
+                # ("description. cleaned body"), not into this raw markdown, so on
+                # link-heavy notes this lands earlier in the note than the matched
+                # chunk. Slicing the cleaned text instead was tried on 2026-12-03 and
+                # reverted: it cost 4 of 154 judged-relevant notes in the semantic
+                # top 10 (review A3).
                 body = body[max(0, int(start)):]
     except Exception:
         body = ""

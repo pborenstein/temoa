@@ -591,3 +591,21 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none. The review asks for BM25 and the chunk/rerank defects to be fixed before hybrid is compared with semantic; Philip decides
 
 **Files**: `docs/ARCHITECTURAL-REVIEW-2026-12.md`, see commit
+
+## Entry 125: Priority 1 Fixes; Two Reverted on the Judged Set (2026-12-03)
+
+**What**: Fixed three Priority 1 items from the architecture review and B1; built the other two Priority 1 items, measured them and reverted both. Search runs on the result.
+
+**Why**: Philip chose to start with the BM25 tag boost and go from there. The project's rule is to confirm each fix with `temoa eval` before and after, and that rule is what separated the fixes that earned their place from the ones that did not.
+
+**How**:
+- Tag boost: compared five variants on the 24 judged searches before touching code. The broken boost had the most judged-relevant notes in the top 10 (107 of 154) and the only flood; exact-only matching tied it on first result (19 of 24) with no flood; no boost gave BM25's own ranking back. Removed it (DEC-108)
+- Tokenizer: prototyped in memory on the live corpus (vocabulary 439,726 to 154,428) before writing it, then rebuilt BM25 from whole files. `index` now builds BM25 the way `reindex` does
+- Candidate pool: one matrix product over every entry, best entry per file kept (DEC-109)
+- The first full rebuild, for the title change, emptied search for 37 minutes. B1 went in next, so the rebuild that reverted titles served search throughout (DEC-110)
+- `search.rerank_text` is `content`, so eval covers reranking and the rerank slice (A3) and titles (A5) had to be separated on the rebuilt index: titles cost 70% to 65% and a flood; the aligned slice cost 101 to 97 of 154. Both reverted (DEC-111)
+- 319 tests. Final eval on 24 judged searches: right note first in 20 of 24 (semantic) and 18 of 24 (hybrid), no floods in either mode
+
+**Decisions**: DEC-108, DEC-109, DEC-110, DEC-111
+
+**Files**: `src/temoa/bm25_index.py`, `synthesis.py`, `engine/engine.py`, `engine/pipeline.py`, `engine/store.py`, `engine/vault_reader.py`, `pipeline.py`, `search_core.py`, `SEARCH-MECHANISMS.md`, see commit

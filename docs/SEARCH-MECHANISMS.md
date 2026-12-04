@@ -40,17 +40,17 @@ BM25-only search stops after retrieval: it applies the pre-retrieval filters and
 
 `SynthesisClient.search()`. The query and every note are embedded by a sentence-transformer model (384 or 768 dimensions); results are ranked by cosine similarity, stored as `similarity_score` (0 to 1). Embeddings are computed at index time, so a search is one query embedding and one matrix product.
 
-A note's embedded text is its frontmatter `description` followed by its body, so the description carries weight. Semantic search finds paraphrases and related concepts. It ranks exact names poorly, and a passing mention in a long note is diluted unless the note was chunked.
+A note's embedded text is its frontmatter `description` followed by its cleaned body, so the description carries weight. Semantic search finds paraphrases and related concepts. It ranks exact names poorly, and a passing mention in a long note is diluted unless the note was chunked.
 
 ### BM25 keyword search
 
-`BM25Index.search()`, using `rank_bm25`'s Okapi BM25. Text is lowercased and split on whitespace; there is no stemming or stopword removal. Each note is indexed as:
+`BM25Index.search()`, using `rank_bm25`'s Okapi BM25. Text is lowercased, possessives (`'s` / `’s`) are stripped, word-internal apostrophes are removed, and tokens are split on word boundaries (punctuation, whitespace, hyphens, underscores); there is no stemming or stopword removal. BM25 always indexes whole files (one document per note, in both full `index` and incremental `reindex`, even when semantic embeddings are chunked). Each note is indexed as:
 
 ```
 title + tags × 2 + description × 2 + body
 ```
 
-When a query term exactly matches one of a note's tags, its score is multiplied by 5 and the matched tags are recorded in `tags_matched`. Scores (`bm25_score`) are unbounded and only comparable within one query. BM25 finds names, acronyms and exact phrases; it knows nothing about synonyms.
+Tags and descriptions are repeated twice in the indexed text so BM25 naturally weights rare tags high and common words low; there is no separate post-hoc tag multiplier. Scores (`bm25_score`) are unbounded and only comparable within one query. BM25 finds names, acronyms and exact phrases; it knows nothing about synonyms.
 
 A term that appears in more than half of the notes gets a floor weight of a quarter of the average inverse document frequency, so very common words contribute little.
 
@@ -62,18 +62,17 @@ A term that appears in more than half of the notes gets a floor weight of a quar
 rrf_score(note) = Σ 1 / (60 + rank in each list)
 ```
 
-A note found by both lists outranks a note found by one. Two adjustments then protect strong keyword matches that RRF would bury:
+A note found by both lists outranks a note found by one. One adjustment then protects strong keyword matches that RRF would bury:
 
 | Case | Adjustment to `rrf_score` |
 |:-----|:--------------------------|
-| A top-10 BM25 result matched a tag | Set to 1.5 to 2.0 × the highest RRF score, scaled by its BM25 score; marked `tag_boosted` |
-| A top-10 BM25 result missing from the semantic list, no tag match | Set to 0 to 0.95 × the highest RRF score, scaled by its BM25 score |
+| A top-10 BM25 result missing from the semantic list | Set to 0 to 0.95 × the highest RRF score, scaled by its BM25 score |
 
 If hybrid retrieval raises an error, the search falls back to semantic and reports `search_mode: "semantic (hybrid fallback)"`.
 
 ### Chunk deduplication
 
-With chunking on, one note can return several chunks. Retrieval keeps the best-scoring chunk per file and adds `matched_chunks` (how many chunks matched), `is_chunked_file`, `best_chunk_index` and `total_file_chunks`.
+With chunking on, a long note has several entries in the semantic index. Semantic retrieval scores all entries and keeps the best-scoring chunk per file before taking the top `K`, so the candidate pool always counts distinct notes rather than chunks.
 
 ## Query expansion
 

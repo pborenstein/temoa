@@ -12,11 +12,20 @@ diluted in document-level embeddings.
 import logging
 import os
 import pickle
+import re
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 from rank_bm25 import BM25Okapi
 
 logger = logging.getLogger(__name__)
+
+# Strip possessive "'s" / "’s" before splitting on word boundaries so "Josiah's"
+# and "Josiah’s" index as "josiah" without a stray "s" token. Remove remaining
+# word-internal apostrophes so contractions and names ("don't", "O'Malley")
+# stay single tokens regardless of straight vs curly apostrophe.
+_POSSESSIVE_RE = re.compile(r"['’]s\b")
+_INNER_APOSTROPHE_RE = re.compile(r"(?<=\w)['’](?=\w)")
+_WORD_RE = re.compile(r"[^\W_]+")
 
 
 class BM25Index:
@@ -45,10 +54,11 @@ class BM25Index:
 
     def tokenize(self, text: str) -> List[str]:
         """
-        Simple tokenization for BM25.
+        Word-boundary tokenization for BM25.
 
-        Splits on whitespace and converts to lowercase.
-        Could be enhanced with stemming, stopword removal, etc.
+        Lowercases, strips possessive "'s"/"’s", removes word-internal
+        apostrophes (so "don't"/"don’t" and "O'Malley" stay single tokens),
+        and splits on punctuation, whitespace, and underscores.
 
         Args:
             text: Text to tokenize
@@ -59,11 +69,9 @@ class BM25Index:
         if not text:
             return []
 
-        # Simple whitespace tokenization + lowercase
-        # Preserve some punctuation for exact matches (e.g., "Joan Doe")
-        tokens = text.lower().split()
-
-        return tokens
+        cleaned = _POSSESSIVE_RE.sub("", text.lower())
+        cleaned = _INNER_APOSTROPHE_RE.sub("", cleaned)
+        return _WORD_RE.findall(cleaned)
 
     def build(self, documents: List[Dict[str, Any]]) -> None:
         """
@@ -130,17 +138,21 @@ class BM25Index:
         query: str,
         limit: int = 10,
         min_score: float = 0.0,
-        tag_boost: float = 5.0,
+        tag_boost: float = 1.0,
         file_filter: Optional[List[str]] = None
     ) -> List[Dict[str, Any]]:
         """
-        Search using BM25 ranking with tag-aware boosting.
+        Search using BM25 ranking.
+
+        Tags are already weighted 2x in the indexed text so BM25 IDF weights
+        them naturally. An optional post-hoc multiplier (tag_boost > 1.0)
+        boosts exact token-to-tag matches.
 
         Args:
             query: Search query
             limit: Maximum number of results
             min_score: Minimum BM25 score threshold
-            tag_boost: Multiplier for scores when query terms match tags (default: 5.0)
+            tag_boost: Optional multiplier for exact token-to-tag matches (default: 1.0, off)
             file_filter: Optional list of relative paths to search.
                         If provided, only search these files.
 
@@ -171,6 +183,7 @@ class BM25Index:
             logger.info(f"BM25 file filter: limiting to {len(allowed_paths_set)} files")
 
         # Create results with scores and apply tag boosting
+        query_set = set(query_tokens)
         results = []
         for idx, score in enumerate(scores):
             # Apply file filter first (before min_score check for efficiency)
@@ -183,37 +196,18 @@ class BM25Index:
                 result = self.documents[idx].copy()
                 base_score = float(score)
 
-                # Apply tag boost if query matches tags
+                # Apply tag boost on exact token-to-tag match only.
+                # Substring matching misfired on common words ("in" -> "data-modeling",
+                # "a"/"i" -> most tags, "art" -> "parthian", "1" -> "1944").
                 final_score = base_score
                 tags_matched = []
 
                 if tag_boost > 1.0:
-                    # Get tags from document metadata
                     tags = result.get('tags', [])
-
-                    # Normalize tags to lowercase for matching
                     if tags and isinstance(tags, list):
-                        tags_lower = [str(tag).lower() for tag in tags]
+                        tag_set = {str(tag).lower() for tag in tags}
+                        tags_matched = sorted(query_set & tag_set)
 
-                        # Check if any query token matches a tag
-                        # Optimized: try exact match first (O(N)), then substring (O(N²))
-                        query_set = set(query_tokens)
-                        tag_set = set(tags_lower)
-
-                        # Exact matches (fast)
-                        exact_matches = list(query_set & tag_set)
-
-                        if exact_matches:
-                            tags_matched = exact_matches
-                        else:
-                            # Substring matching only if no exact matches (backward compatibility)
-                            for query_token in query_tokens:
-                                for tag in tags_lower:
-                                    if query_token in tag or tag in query_token:
-                                        tags_matched.append(tag)
-                                        break
-
-                        # Apply boost if tags matched
                         if tags_matched:
                             final_score = base_score * tag_boost
                             logger.debug(f"Tag boost applied to {result.get('title', 'unknown')}: "

@@ -107,3 +107,172 @@ def test_embeddings_and_metadata_stay_aligned(chunked_vault):
     emb = np.load(storage / "embeddings.npy")
     meta = json.load(open(storage / "metadata.json"))
     assert len(emb) == len(meta)
+
+
+def test_bm25_uses_whole_files_in_both_full_and_incremental_index(chunked_vault):
+    """Full index and incremental reindex both build whole-file BM25 (one doc per file)."""
+    from temoa.bm25_index import BM25Index
+
+    vault, storage = chunked_vault
+
+    # Semantic index chunked long.md, so it has >6 entries
+    assert len(entries(storage, "long.md")) > 1
+
+    # Full index must still build whole-file BM25: 6 files = 6 BM25 documents
+    bm25 = BM25Index(storage)
+    assert bm25.load()
+    assert len(bm25.documents) == 6
+    assert sorted(d["relative_path"] for d in bm25.documents) == [
+        "long.md", "short0.md", "short1.md", "short2.md", "short3.md", "short4.md"
+    ]
+
+    # Incremental reindex keeps the exact same whole-file BM25 granularity
+    (vault / "short0.md").write_text("---\ntype: note\n---\n\nUpdated short note 0.\n")
+    touch_later(vault / "short0.md")
+    reindex()
+
+    bm25_after = BM25Index(storage)
+    assert bm25_after.load()
+    assert len(bm25_after.documents) == 6
+    assert sorted(d["relative_path"] for d in bm25_after.documents) == [
+        "long.md", "short0.md", "short1.md", "short2.md", "short3.md", "short4.md"
+    ]
+
+
+def test_semantic_candidate_pool_counts_notes_not_chunks(tmp_path):
+    """find_similar returns top_k distinct notes even when one note has many top-scoring chunks."""
+    import numpy as np
+    from unittest.mock import MagicMock
+    from temoa.engine.pipeline import EmbeddingPipeline
+
+    vault = tmp_path / "vault"
+    storage = tmp_path / "storage"
+    vault.mkdir()
+    for name in ("big.md", "other1.md", "other2.md", "other3.md"):
+        (vault / name).write_text(f"Content of {name}\n")
+
+    pipe = EmbeddingPipeline(vault_root=vault, storage_dir=storage)
+    # 5 chunks of big.md score highest, followed by 3 distinct notes
+    embeddings = np.array([
+        [1.00, 0.00],  # big.md chunk 0 (best chunk for big.md: sim 1.0)
+        [0.99, 0.14],  # big.md chunk 1
+        [0.98, 0.20],  # big.md chunk 2
+        [0.97, 0.24],  # big.md chunk 3
+        [0.96, 0.28],  # big.md chunk 4
+        [0.80, 0.60],  # other1.md (sim 0.8)
+        [0.60, 0.80],  # other2.md (sim 0.6)
+        [0.40, 0.92],  # other3.md (sim ~0.4)
+    ], dtype=np.float32)
+    metadata = [
+        {"relative_path": "big.md", "title": "Big", "is_chunk": True, "chunk_index": i, "chunk_total": 5}
+        for i in range(5)
+    ] + [
+        {"relative_path": "other1.md", "title": "Other 1", "is_chunk": False},
+        {"relative_path": "other2.md", "title": "Other 2", "is_chunk": False},
+        {"relative_path": "other3.md", "title": "Other 3", "is_chunk": False},
+    ]
+
+    pipe.store.load_embeddings = MagicMock(return_value=(embeddings, metadata, {}))
+    pipe.engine.embed_text = MagicMock(return_value=np.array([1.0, 0.0], dtype=np.float32))
+
+    results = pipe.find_similar("query", top_k=3)
+    assert [r["relative_path"] for r in results] == ["big.md", "other1.md", "other2.md"]
+    assert results[0]["chunk_index"] == 0
+    assert results[0]["similarity_score"] == pytest.approx(1.0)
+
+
+def test_similarities_one_product_no_matrix_copy():
+    """similarities scores every row in one product, handles zero vectors, and never copies the matrix."""
+    import numpy as np
+    from unittest.mock import patch
+    from temoa.engine.engine import EmbeddingEngine
+
+    two_d_slices = []
+
+    class Spy(np.ndarray):
+        def __getitem__(self, key):
+            result = super().__getitem__(key)
+            if isinstance(result, np.ndarray) and result.ndim == 2 and result.shape[0] > 1:
+                two_d_slices.append(result.shape)
+            return result
+
+    engine = EmbeddingEngine("test-model")
+    embeddings = np.array([[1.0, 0.0], [0.0, 2.0], [0.0, 0.0], [3.0, 3.0]], dtype=np.float32).view(Spy)
+    query = np.array([1.0, 0.0], dtype=np.float32)
+
+    scores = engine.similarities(query, embeddings)
+
+    assert scores.tolist() == pytest.approx([1.0, 0.0, 0.0, 2 ** -0.5])
+    assert two_d_slices == []  # the embedding matrix is never sliced into a 2-D copy
+    assert engine.similarities(query, np.empty((0, 2), dtype=np.float32)).size == 0
+
+
+def test_atomic_embedding_save_leaves_no_tmp_and_preserves_old_on_failure(tmp_path, monkeypatch):
+    """save_embeddings writes temp files atomically and keeps existing index intact on error."""
+    import numpy as np
+    from temoa.engine.store import EmbeddingStore
+
+    store = EmbeddingStore(tmp_path)
+    old_emb = np.array([[1.0, 0.0]], dtype=np.float32)
+    old_meta = [{"relative_path": "old.md", "modified_date": 1.0, "content_length": 10}]
+    store.save_embeddings(old_emb, old_meta, {"model_name": "test"})
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "embeddings.npy", "index.json", "metadata.json"
+    ]
+
+    # Simulate a failure while writing metadata.json.tmp; existing index must survive
+    import json as _json
+    real_dump = _json.dump
+
+    def boom(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(_json, "dump", boom)
+    with pytest.raises(OSError, match="disk full"):
+        store.save_embeddings(
+            np.array([[0.0, 1.0], [0.5, 0.5]], dtype=np.float32),
+            [
+                {"relative_path": "new1.md", "modified_date": 2.0, "content_length": 5},
+                {"relative_path": "new2.md", "modified_date": 2.0, "content_length": 5},
+            ],
+            {"model_name": "test"},
+        )
+    monkeypatch.setattr(_json, "dump", real_dump)
+
+    # No leftover .tmp files, and old index is completely intact
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "embeddings.npy", "index.json", "metadata.json"
+    ]
+    loaded_emb, loaded_meta, _ = store.load_embeddings()
+    assert len(loaded_emb) == 1
+    assert loaded_meta[0]["relative_path"] == "old.md"
+
+
+def test_full_rebuild_keeps_existing_index_until_save(chunked_vault, monkeypatch):
+    """Full rebuild does not clear embeddings before embed_texts finishes."""
+    from temoa.synthesis import SynthesisClient
+
+    vault, storage = chunked_vault
+    client = SynthesisClient(vault_path=vault, model="all-MiniLM-L6-v2", storage_dir=storage)
+    before_emb, before_meta, _ = client.pipeline.store.load_embeddings()
+    assert before_emb is not None
+
+    saw_existing_during_embed = False
+
+    def failing_embed(texts, show_progress=True):
+        nonlocal saw_existing_during_embed
+        saw_existing_during_embed = client.pipeline.store.exists()
+        raise RuntimeError("interrupted mid-rebuild")
+
+    monkeypatch.setattr(client.pipeline.engine, "embed_texts", failing_embed)
+    with pytest.raises(Exception, match="interrupted mid-rebuild"):
+        client.reindex(force=True, enable_chunking=True, show_progress=False)
+
+    assert saw_existing_during_embed is True
+    after_emb, after_meta, _ = client.pipeline.store.load_embeddings()
+    assert after_emb is not None
+    assert len(after_emb) == len(before_emb)
+    assert len(after_meta) == len(before_meta)
+
+

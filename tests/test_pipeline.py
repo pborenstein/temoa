@@ -365,6 +365,23 @@ def test_note_text_for_rerank_truncates_and_survives_missing_file(tmp_path):
     assert note_text_for_rerank({"relative_path": "gone.md", "title": "T", "description": "D"}, tmp_path) == "T. D"
 
 
+def test_vault_reader_compose_embedding_content(tmp_path):
+    """Embedded content is description + cleaned body, and empty files stay empty."""
+    from temoa.engine.vault_reader import VaultReader
+
+    with_desc = tmp_path / "The Reinvention of the Jews.md"
+    with_desc.write_text("---\ndescription: Historical essay\n---\n\nBody text here.\n")
+    no_desc = tmp_path / "Plain Note.md"
+    no_desc.write_text("Just the body.\n")
+    empty = tmp_path / "empty.md"
+    empty.write_text("---\ntype: note\n---\n\n   \n")
+
+    reader = VaultReader(tmp_path)
+    assert reader.read_file(with_desc).content == "Historical essay. Body text here."
+    assert reader.read_file(no_desc).content == "Just the body."
+    assert reader.read_file(empty).content == ""
+
+
 class _TextRecorder:
     def __init__(self):
         self.texts = []

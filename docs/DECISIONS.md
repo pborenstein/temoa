@@ -583,3 +583,103 @@ Strip temoa to a pure search engine:
 **See Also**: MISS-ANALYSIS.md, Entries 118-119
 
 ---
+
+## DEC-108: BM25 Ranks by Okapi Alone over Whole Files (2026-12-03)
+
+**Status**: Accepted. Hybrid floods went from 1 to 0 of 24 judged searches. The share of judged-relevant notes in the hybrid top 10 fell from 75% to 70%, which is unsettled until the notes the change surfaced are judged (Entry 125)
+
+**Context**:
+- `BM25Index.search()` multiplied a note's score by 5 when a query token matched a tag, falling back from exact match to unbounded substrings, so "in" matched `data-modeling` and "a" matched most tags; `hybrid_search()` then lifted tag-matched results to 1.5-2.0x the top RRF score (review A1)
+- Tokens were split on whitespace only: half of 439,724 distinct tokens were words with punctuation attached, so a query for `josiah` missed `josiah.` and `josiah's`
+- A full `index` built BM25 from chunks and an incremental `reindex` from whole files, so the first hourly cron run after a full index changed BM25's granularity (review A2)
+
+**Decision**:
+1. No post-hoc tag boost. Tags stay repeated twice in the indexed text, where BM25's inverse document frequency weights a rare tag high and a common one low. `tag_boost` is kept as a parameter, default 1.0 (off), and only ever matches a whole tag exactly; the RRF tag override in `hybrid_search()` is removed
+2. Tokens are lowercased, possessives (`'s`, `’s`) stripped, inner apostrophes removed, then split on word boundaries (`[^\W_]+`)
+3. BM25 always indexes whole files, one document per note, in both `index` and `reindex`
+
+**Alternatives considered**:
+- Keep the boost for exact tag matches only: on the old tokenizer it tied the old boost on first result (19 of 24) with 101 of 154 relevant notes in the top 10 (107 before) and no floods, but exact tags still flood: on the Josiah query, "law" put a Singapore subreddit note and a Supreme Court article at BM25 ranks 1 and 2
+- Match a query token to a hyphenated tag's parts (`docs` to `docs-as-code`): recovered relevant notes on "Write the Docs 2026 sponsors" but kept the flood on "Second Temple to Bar Kokhba diaspora history" (`history` to `jewish-history`)
+- Chunked BM25 in both paths: the live index was already whole-file, and results are returned per note
+
+**Consequences**:
+- BM25 vocabulary 439,726 to 154,428 tokens. Tokens are stored in the pickle, so a tokenizer change needs a BM25 rebuild
+- On BM25 alone the Josiah query now puts "Josiah's reform", "Deuteronomy (core)" and "when did Jews start sacrificing..." first
+- The boost was also lifting relevant notes on tag-like queries (the TIMELINE notes for "TIMELINE the timeline of Jewish history"), so hybrid loses some of those until re-judged
+- `harness=true` reports `tag_multiplier` 1.0
+
+**See Also**: ARCHITECTURAL-REVIEW-2026-12.md A1, A2; DEC-111; Entry 125
+
+---
+
+## DEC-109: The Semantic Candidate Pool Counts Notes (2026-12-03)
+
+**Status**: Accepted. The judged set read 71% to 70% (semantic) and 72% to 70% (hybrid) after it. The new pool holds every note the old one did, so each note it adds is ungraded and can only lower that count
+
+**Context**:
+- `find_similar(top_k=30)` returned the top 30 index entries, chunks included, and chunk deduplication ran afterwards; over 12 queries the 30 entries were a median of 22 files (13 at the least), so the filters and the cross-encoder saw fewer notes than `limit × 3` (review A4)
+- Similarity was a Python loop that recomputed both norms for every entry: 90 ms against 3 ms for one matrix product
+
+**Decision**: `EmbeddingPipeline.find_similar()` scores every entry with one matrix-vector product (`EmbeddingEngine.similarities()`), keeps the best-scoring entry per file, then takes the top `top_k` notes. The Python loop and `find_most_similar()` are removed
+
+**Alternatives considered**:
+- Take more entries, then deduplicate to 30 notes: needs a guess at how many; scoring every entry costs about 3 ms, so there is nothing to save
+- Leave the pool as it was: the cross-encoder ranked fewer notes than the config implies, most on long, heavily chunked notes
+
+**Consequences**:
+- The pool is `limit × 3` distinct notes in semantic mode and in the semantic leg of hybrid
+- The product makes no copy of the embedding matrix
+
+**See Also**: ARCHITECTURAL-REVIEW-2026-12.md A4 and section 3; Entry 125
+
+---
+
+## DEC-110: Index Saves Are Atomic; a Rebuild Keeps the Old Index (2026-12-03)
+
+**Status**: Accepted. A 36-minute full rebuild ran with search serving throughout
+
+**Context**:
+- `BM25Index` wrote each file under a temporary name and renamed it; the embeddings were overwritten in place, one file after another, so a search during a cron reindex could read a partial JSON file or two files from different saves
+- A full rebuild called `store.clear()` before embedding, leaving the vault without an index for the whole rebuild (review B1). The first rebuild of this session emptied search for 37 minutes
+
+**Decision**:
+1. `EmbeddingStore.save_embeddings()` writes `embeddings.npy`, `metadata.json` and `index.json` to temporary names, then swaps each in with `os.replace()`; a failed write removes the temporary files and leaves the old index
+2. `load_embeddings()` retries once when embeddings and metadata disagree in length (a reader between two renames), then gives up
+3. Nothing clears the store before a rebuild; `process_vault(force_rebuild=True)` no longer clears either
+
+**Consequences**:
+- Search stays up during `temoa index`, and the server picks up the new files on its next search without a restart
+- Three files are renamed one after another, not as one transaction; the retry covers the gap for the length check
+- A failed rebuild costs only time
+
+**See Also**: ARCHITECTURAL-REVIEW-2026-12.md B1; Entry 125
+
+---
+
+## DEC-111: Titles Stay Out of Embeddings; Rerank Text Keeps the Raw Slice (2026-12-03)
+
+**Status**: Decided against both fixes on the 24 judged searches. Revisit only with more judgments or a different mechanism
+
+**Context**:
+- The review proposed embedding the note title ahead of the description (A5), because two missed notes carry their concept in the file name: "the reinvention of the Jews" and "technical writing"
+- It also proposed slicing the cleaned text at `chunk_start` when reranking (A3): `chunk_start` is an offset into "description. cleaned body", but `note_text_for_rerank()` applied it to the raw markdown, so on link-heavy notes the cross-encoder read an earlier part of the note than the chunk that matched
+
+**Decision**:
+1. Embedded text stays `description` + cleaned body, for whole notes and chunks
+2. `note_text_for_rerank()` keeps slicing the raw markdown at `chunk_start`; a comment at the slice records this decision
+
+**Alternatives considered** (the first and third were built, measured and reverted):
+- Titles in embeddings: the semantic top-10 share of judged-relevant notes fell from 70% to 65%, with a new flood on "Write the Docs 2026 sponsors", where the nearest title, "Write the Docs 2025", took first place. The two missed notes gained 0.003 and 0.009 cosine similarity and sat at raw positions 217 and 90 of 32,582
+- Titles on continuation chunks only: untested. It changed together with whole-note titles and would need its own 36-minute rebuild
+- Aligned slice: 101 to 97 of 154 judged-relevant notes in the semantic top 10, none gained, and two judged-irrelevant notes entered the top 10 on "diaspora Jewish practice synagogue proseuche Philo" (#478). Likely cause, not proven: the cross-encoder now reads the chunk picked for being close to the query, which flatters long notes over short whole ones
+- Rerank every note on its opening 1,000 characters whatever matched: untested
+
+**Consequences**:
+- Review A3 and A5 stay open as known defects, by decision
+- `search.rerank_text` is `content` for amoxtli, so any change to note text moves reranking; isolate it with `temoa eval` before and after
+- On this evidence the misaligned slice moves a few notes at ranks 7-10
+
+**See Also**: ARCHITECTURAL-REVIEW-2026-12.md A3, A5; MISS-ANALYSIS.md; Entry 125
+
+---

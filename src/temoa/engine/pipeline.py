@@ -3,7 +3,7 @@ Main embedding generation pipeline for the Synthesis Project.
 """
 import logging
 from pathlib import Path
-from typing import List, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from .engine import EmbeddingEngine
@@ -130,8 +130,7 @@ class EmbeddingPipeline:
             return True
 
         if force_rebuild:
-            logger.info("Force rebuild requested - clearing existing embeddings")
-            self.store.clear()
+            logger.info("Force rebuild requested - existing embeddings will be replaced on save")
 
         logger.info("Starting vault processing...")
         if enable_chunking:
@@ -251,9 +250,20 @@ class EmbeddingPipeline:
 
         query_embedding = self.engine.embed_text(query_text)
 
-        similar_indices = self.engine.find_most_similar(
-            query_embedding, embeddings, top_k
-        )
+        # Score every entry, then keep the best-scoring chunk per file so
+        # top_k counts distinct notes rather than chunks.
+        all_scores = self.engine.similarities(query_embedding, embeddings)
+        best_per_path: Dict[Any, Tuple[int, float]] = {}
+        for idx, sim in enumerate(all_scores):
+            path = metadata[idx].get("relative_path", idx)
+            sim_f = float(sim)
+            prev = best_per_path.get(path)
+            if prev is None or sim_f > prev[1]:
+                best_per_path[path] = (idx, sim_f)
+
+        similar_indices = sorted(
+            best_per_path.values(), key=lambda x: x[1], reverse=True
+        )[:top_k]
 
         results = []
         for idx, similarity in similar_indices:

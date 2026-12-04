@@ -152,7 +152,8 @@ class VaultReader:
         matches = re.findall(tag_pattern, content)
         return list(set(matches))
     
-    def clean_content(self, content: str) -> str:
+    @staticmethod
+    def clean_content(content: str) -> str:
         """Clean markdown content for embedding.
 
         Removes wiki links, cleans formatting, preserves readable text.
@@ -166,6 +167,16 @@ class VaultReader:
         content = re.sub(r'\n+', ' ', content)
         content = content.strip()
         return content
+
+    @staticmethod
+    def compose_embedding_content(
+        description: Optional[str],
+        cleaned_content: str,
+    ) -> str:
+        """Compose the text embedded and chunked for a note: description + cleaned body."""
+        if description:
+            return f"{description}. {cleaned_content}"
+        return cleaned_content
 
     def read_file(self, file_path: Path) -> Optional[VaultContent]:
         """Read a single vault file and extract content.
@@ -199,16 +210,8 @@ class VaultReader:
             tags = list(set(tags))
 
             cleaned_content = self.clean_content(content)
-
-            # Prepend description if present in frontmatter
-            # Description is a curated summary and should influence semantic search
             description = frontmatter.get('description') if frontmatter else None
-            if description:
-                # Put description first, then content
-                # This gives description natural positional weight in embeddings
-                embedding_content = f"{description}. {cleaned_content}"
-            else:
-                embedding_content = cleaned_content
+            embedding_content = self.compose_embedding_content(description, cleaned_content)
 
             return VaultContent(
                 file_path=file_path,
@@ -269,13 +272,8 @@ class VaultReader:
 
             tags = list(set(tags))
             cleaned_content = self.clean_content(content)
-
-            # Prepend description if present
             description = frontmatter.get('description') if frontmatter else None
-            if description:
-                embedding_content = f"{description}. {cleaned_content}"
-            else:
-                embedding_content = cleaned_content
+            embedding_content = self.compose_embedding_content(description, cleaned_content)
 
             # Check if chunking is needed
             if not should_chunk(embedding_content, threshold=chunk_threshold):

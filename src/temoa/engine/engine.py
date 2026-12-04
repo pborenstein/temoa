@@ -3,7 +3,7 @@ Core embedding engine for the Synthesis Project.
 """
 import logging
 from pathlib import Path
-from typing import List, Dict, Optional, Tuple
+from typing import List, Dict, Optional
 import numpy as np
 from sentence_transformers import SentenceTransformer
 from tqdm import tqdm
@@ -68,25 +68,22 @@ class EmbeddingEngine:
             np.linalg.norm(embedding1) * np.linalg.norm(embedding2)
         )
     
-    def find_most_similar(
-        self, 
-        query_embedding: np.ndarray, 
-        embeddings: np.ndarray, 
-        top_k: int = 10
-    ) -> List[Tuple[int, float]]:
-        """Find most similar embeddings to a query.
-        
-        Args:
-            query_embedding: Query vector
-            embeddings: Array of embeddings to search
-            top_k: Number of results to return
-            
-        Returns:
-            List of (index, similarity_score) tuples, sorted by similarity
+    def similarities(
+        self,
+        query_embedding: np.ndarray,
+        embeddings: np.ndarray,
+    ) -> np.ndarray:
+        """Cosine similarity between query_embedding and every row of embeddings.
+
+        One matrix-vector product; no copy of ``embeddings`` is made.
         """
-        similarities = []
-        for i, embedding in enumerate(embeddings):
-            sim = self.similarity(query_embedding, embedding)
-            similarities.append((i, sim))
-        
-        return sorted(similarities, key=lambda x: x[1], reverse=True)[:top_k]
+        if len(embeddings) == 0:
+            return np.empty(0, dtype=np.float32)
+
+        dots = embeddings @ query_embedding
+        denom = np.linalg.norm(embeddings, axis=1) * np.linalg.norm(query_embedding)
+
+        scores = np.zeros(len(embeddings), dtype=np.float32)
+        nonzero = denom > 0
+        scores[nonzero] = dots[nonzero] / denom[nonzero]
+        return scores

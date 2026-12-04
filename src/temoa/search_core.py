@@ -267,7 +267,7 @@ def run_search(
             }.items() if v is not None}
         response["harness"] = {
             "mix": {"semantic_weight": 1.0, "bm25_weight": 1.0,
-                    "tag_multiplier": 5.0, "time_weight": 1.0},
+                    "tag_multiplier": 1.0, "time_weight": 1.0},
             "server": {"hybrid": options.hybrid, "rerank": options.rerank,
                        "expand_query": options.expand_query, "time_boost": options.time_boost},
         }

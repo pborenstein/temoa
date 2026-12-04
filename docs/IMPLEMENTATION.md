@@ -98,9 +98,11 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Agents don't judge (filtered output); batch judging by Claude: `scripts/judge_batch.py`, `/judge-batch` skill (tlatecpana) — Entry 123
 - [ ] Grow the test set to ~50 judged searches with `/judge-batch`, then compare hybrid vs semantic default
 - [x] Architecture review of v2.3.0: defects, where search time goes, cleanup, directions — `ARCHITECTURAL-REVIEW-2026-12.md`, Entry 124
-- [ ] Philip chooses from the review what to act on, and in what order
-- [ ] Review Priority 1, before the hybrid-vs-semantic comparison: BM25 tag boost and tokenizer; `index` and `reindex` build BM25 at different granularity; candidate pool counts chunks, not notes; `note_text_for_rerank` offsets; titles not embedded
-- [ ] Review Priority 2: cache the index instead of loading it per search; matrix-product similarity; atomic embedding saves; metadata-mask pre-filters (step 8 of MODERNIZATION.md); non-blocking server handlers; model and `--vault` fixes
+- [x] Philip chose what to act on: Priority 1 in order, then B1 — Entry 125
+- [x] Review Priority 1: BM25 tag boost and tokenizer; one BM25 granularity; candidate pool counts notes, similarity by one matrix product — DEC-108, DEC-109, Entry 125
+- [x] Review A3 (aligned rerank slice) and A5 (titles in embeddings): built, measured, reverted — DEC-111
+- [x] Review B1: atomic embedding saves; a rebuild keeps the old index — DEC-110
+- [ ] Review Priority 2, the rest: cache the index instead of loading it per search; metadata-mask pre-filters (step 8 of MODERNIZATION.md); non-blocking server handlers; model and `--vault` fixes
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)
 - [ ] Zeitgeist snapshot chunking (see ZEITGEIST-INTEGRATION.md)
@@ -119,7 +121,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 | Parameter | Location | Current Value | Range |
 |-----------|----------|---------------|-------|
 | Hybrid weight | `synthesis.py` | 0.5 | 0.0-1.0 (0=BM25, 1=semantic) |
-| Tag boost multiplier | `bm25_index.py` | 5x | 1x-10x |
+| Tag boost multiplier | `bm25_index.py` | 1x (off, DEC-108) | 1x-10x |
 | RRF k parameter | `synthesis.py` | 60 | 1-100 |
 | Time decay half-life | `time_scoring.py` | 90 days | 7-365 days |
 | Query expansion threshold | `query_expansion.py` | <3 words | 1-5 words |
@@ -145,6 +147,6 @@ See [archive/backburner/phase-4-llm.md](archive/backburner/phase-4-llm.md) for f
 
 ---
 
-**Last Updated**: 2026-10-22
+**Last Updated**: 2026-12-04
 **Current Phase**: Search Quality Experimentation
 **Next**: See [CONTEXT.md](CONTEXT.md) for current session state and active tasks (live source of truth)
