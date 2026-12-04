@@ -29,6 +29,10 @@ class EmbeddingStore:
         self.metadata_file = self.storage_dir / "metadata.json"
         self.index_file = self.storage_dir / "index.json"
         
+        # (stamp, (embeddings, metadata, index_info)) of the last index that
+        # loaded; None until one has, and after a save or a clear
+        self._index: Optional[tuple] = None
+        
         logger.info(f"EmbeddingStore initialized at: {self.storage_dir}")
     
     def save_embeddings(
@@ -96,51 +100,93 @@ class EmbeddingStore:
                     pass
             raise
 
+        # The next load reads the new files instead of serving the old index
+        self._index = None
+
         logger.info(f"Saved {len(embeddings)} embeddings to {self.storage_dir}")
     
     def load_embeddings(self) -> Tuple[Optional[np.ndarray], Optional[List[Dict]], Optional[Dict]]:
         """Load embeddings and metadata from disk.
+
+        The index stays in memory until its files change on disk, so a
+        long-lived process reads it once per reindex instead of once per
+        search. The same objects come back each time: callers must not modify
+        them.
         
         Returns:
             Tuple of (embeddings_array, metadata_list, index_info)
             Returns (None, None, None) if no saved data exists
         """
-        if not self.embeddings_file.exists() or not self.metadata_file.exists():
+        stamp = self._stamp()
+        if stamp is None:
             logger.info("No saved embeddings found")
+            self._index = None
             return None, None, None
+        
+        if self._index is not None and stamp == self._index[0]:
+            return self._index[1]
 
-        for attempt in range(2):
+        read = self._read_index()
+        if read is None and self._index is None:
+            # Nothing to fall back on and a reindex may be mid-write
+            time.sleep(0.05)
+            read = self._read_index()
+
+        if read is None:
+            # A reindex caught mid-write, or a damaged index: keep serving the
+            # last one that loaded
+            return self._index[1] if self._index is not None else (None, None, None)
+
+        self._index = read
+        return read[1]
+
+    def _stamp(self) -> Optional[tuple]:
+        """(mtime_ns, size) of each index file, or None if embeddings or metadata is missing."""
+        def file_stamp(path: Path) -> Optional[tuple]:
             try:
-                embeddings = np.load(self.embeddings_file)
+                s = path.stat()
+            except FileNotFoundError:
+                return None
+            return (s.st_mtime_ns, s.st_size)
 
-                with open(self.metadata_file, 'r') as f:
-                    metadata = json.load(f)
+        emb, meta, idx = (file_stamp(p) for p in
+                          (self.embeddings_file, self.metadata_file, self.index_file))
+        return None if emb is None or meta is None else (emb, meta, idx)
 
-                if len(embeddings) != len(metadata):
-                    if attempt == 0:
-                        time.sleep(0.05)
-                        continue
-                    logger.error(
-                        f"Embeddings ({len(embeddings)}) and metadata ({len(metadata)}) length mismatch"
-                    )
-                    return None, None, None
+    def _read_index(self) -> Optional[tuple]:
+        """Read the three index files.
 
-                index_info = None
-                if self.index_file.exists():
-                    with open(self.index_file, 'r') as f:
-                        index_info = json.load(f)
+        Returns (stamp, (embeddings, metadata, index_info)), or None if the
+        files are missing, disagree, or change while being read.
+        """
+        stamp = self._stamp()
+        if stamp is None:
+            return None
+        try:
+            embeddings = np.load(self.embeddings_file)
 
-                logger.info(f"Loaded {len(embeddings)} embeddings from {self.storage_dir}")
-                return embeddings, metadata, index_info
+            with open(self.metadata_file, 'r') as f:
+                metadata = json.load(f)
 
-            except Exception as e:
-                if attempt == 0:
-                    time.sleep(0.05)
-                    continue
-                logger.error(f"Failed to load embeddings: {e}")
-                return None, None, None
+            if len(embeddings) != len(metadata):
+                raise ValueError(
+                    f"Embeddings ({len(embeddings)}) and metadata ({len(metadata)}) length mismatch"
+                )
 
-        return None, None, None
+            index_info = None
+            if self.index_file.exists():
+                with open(self.index_file, 'r') as f:
+                    index_info = json.load(f)
+        except Exception as e:
+            logger.error(f"Failed to load embeddings: {e}")
+            return None
+
+        if self._stamp() != stamp:
+            logger.warning("Embedding index files changed during load")
+            return None
+
+        logger.info(f"Loaded {len(embeddings)} embeddings from {self.storage_dir}")
+        return stamp, (embeddings, metadata, index_info)
     
     def exists(self) -> bool:
         """Check if embeddings exist on disk."""
@@ -163,6 +209,7 @@ class EmbeddingStore:
         for file_path in [self.embeddings_file, self.metadata_file, self.index_file]:
             if file_path.exists():
                 file_path.unlink()
+        self._index = None
         logger.info("Cleared all stored embeddings")
     
     def backup(self, backup_name: str = None) -> Path:

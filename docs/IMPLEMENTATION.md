@@ -12,7 +12,7 @@
 **Project**: Temoa - Local Semantic Search Server for Obsidian Vault
 **Created**: 2025-11-18
 **Status**: Search Quality Experimentation 🔵 ACTIVE
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-04
 **Current Version**: 2.3.0
 **Current Branch**: `main`
 
@@ -96,13 +96,14 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] `temoa review sheet` / `record`: grade judged searches in Obsidian; Philip graded all 21 — Entry 121
 - [x] Pooled review: Claude graded 320 unjudged top-10 notes; content reranking confirmed (DEC-107) — Entry 122
 - [x] Agents don't judge (filtered output); batch judging by Claude: `scripts/judge_batch.py`, `/judge-batch` skill (tlatecpana) — Entry 123
-- [ ] Grow the test set to ~50 judged searches with `/judge-batch`, then compare hybrid vs semantic default
+- [ ] Grow the test set to ~50 judged searches with `/judge-batch`, then compare hybrid vs semantic default (39 judged 2026-12-04; on the 15 graded on the current pipeline, right note first in 12 of 15 semantic and 11 of 15 hybrid; no decision yet)
 - [x] Architecture review of v2.3.0: defects, where search time goes, cleanup, directions — `ARCHITECTURAL-REVIEW-2026-12.md`, Entry 124
 - [x] Philip chose what to act on: Priority 1 in order, then B1 — Entry 125
 - [x] Review Priority 1: BM25 tag boost and tokenizer; one BM25 granularity; candidate pool counts notes, similarity by one matrix product — DEC-108, DEC-109, Entry 125
 - [x] Review A3 (aligned rerank slice) and A5 (titles in embeddings): built, measured, reverted — DEC-111
 - [x] Review B1: atomic embedding saves; a rebuild keeps the old index — DEC-110
-- [ ] Review Priority 2, the rest: cache the index instead of loading it per search; metadata-mask pre-filters (step 8 of MODERNIZATION.md); non-blocking server handlers; model and `--vault` fixes
+- [x] Review Priority 2: the server keeps the embedding index in memory and rereads it when its files change; retrieval median 424 ms to 152 ms — DEC-112, Entry 126
+- [ ] Review Priority 2, the rest: non-blocking server handlers (both caches then need a lock); metadata-mask pre-filters (step 8 of MODERNIZATION.md); model and `--vault` fixes; `TimeAwareScorer` and `sqlite3` smaller fixes; hybrid's second query embedding and per-hit metadata scan; descriptions read per result
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)
 - [ ] Zeitgeist snapshot chunking (see ZEITGEIST-INTEGRATION.md)
@@ -112,7 +113,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Thin HTTP client vs. in-process CLI: server is a warm cache, CLI falls back — DEC-105; work order in MODERNIZATION.md
 - [x] CLI tests for `search` (`tests/test_cli.py`, temp vault) — Entry 108
 - [x] One search function for CLI and server: `search_core.run_search()` (MODERNIZATION step 3)
-- [x] Server reloads index when files on disk change (step 4): only BM25 was cached; `BM25Index.reload_if_changed()`
+- [x] Server reloads index when files on disk change (step 4): BM25 first (`BM25Index.reload_if_changed()`), embeddings too since 2026-12-04 (DEC-112)
 - [x] CLI tries server first, falls back in-process (step 5): ~0.5 s vs ~4.5 s; code fingerprint guards stale servers
 - [x] Release v2.2.0 (Phase 0 harvester)
 

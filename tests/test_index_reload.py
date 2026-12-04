@@ -1,7 +1,8 @@
 """A long-lived process picks up a reindex done by another process (DEC-105).
 
-Semantic search reads embeddings from disk on every query, so only the
-in-memory BM25 index can go stale; BM25Index reloads when its files change.
+BM25Index keeps its index in memory and reloads when its files change. Since
+2026-12-04 EmbeddingStore does the same for embeddings.npy and metadata.json:
+the index is read once and served from memory until its files change.
 """
 import json
 import pickle
@@ -120,3 +121,125 @@ def test_server_sees_cli_reindex(small_vault):
         assert server_paths(client, "quince", bm25_only="true") == ["quince.md"]
         assert "quince.md" in server_paths(client, "quince jelly", hybrid="true")
         assert "quince.md" in server_paths(client, "quince jelly")
+
+
+# --------------------------------------------------------------------------- #
+# Embeddings: read once, served from memory until the files change
+# --------------------------------------------------------------------------- #
+
+def write_index(storage_dir, paths):
+    """Save a small index with one distinct embedding per path; return its store."""
+    import numpy as np
+    from temoa.engine.store import EmbeddingStore
+
+    store = EmbeddingStore(storage_dir)
+    metadata = [{"relative_path": p, "content_length": 10} for p in paths]
+    store.save_embeddings(np.eye(len(paths), dtype=np.float32), metadata, {"model_name": "test"})
+    return store
+
+
+def loaded_paths(store):
+    _, metadata, _ = store.load_embeddings()
+    return [m["relative_path"] for m in metadata]
+
+
+def test_embeddings_read_once_while_unchanged(tmp_path, monkeypatch):
+    store = write_index(tmp_path, ["apple.md", "pear.md"])
+    assert loaded_paths(store) == ["apple.md", "pear.md"]
+
+    monkeypatch.setattr(store, "_read_index", lambda: pytest.fail("reread an unchanged index"))
+    assert loaded_paths(store) == ["apple.md", "pear.md"]
+
+
+def test_embeddings_reload_after_another_process_reindexes(tmp_path):
+    server_side = write_index(tmp_path, ["apple.md", "pear.md"])
+    assert loaded_paths(server_side) == ["apple.md", "pear.md"]
+
+    write_index(tmp_path, ["apple.md", "pear.md", "quince.md"])  # the cron reindex
+    assert loaded_paths(server_side) == ["apple.md", "pear.md", "quince.md"]
+
+
+def test_own_save_is_read_back_from_disk(tmp_path):
+    """What load returns is what is on disk, never the objects that were saved:
+    the tuple is a list after the round trip through JSON."""
+    import numpy as np
+
+    store = write_index(tmp_path, ["apple.md"])
+    assert loaded_paths(store) == ["apple.md"]
+
+    store.save_embeddings(np.eye(2, dtype=np.float32),
+                          [{"relative_path": "pear.md", "tags": ("fruit", "round")},
+                           {"relative_path": "plum.md", "tags": ()}],
+                          {"model_name": "test"})
+    _, metadata, _ = store.load_embeddings()
+    assert [m["relative_path"] for m in metadata] == ["pear.md", "plum.md"]
+    assert metadata[0]["tags"] == ["fruit", "round"]
+
+
+def test_mismatched_embedding_files_keep_current_index(tmp_path):
+    server_side = write_index(tmp_path, ["apple.md", "pear.md"])
+    assert loaded_paths(server_side) == ["apple.md", "pear.md"]
+
+    # simulate a reindex caught between its writes: new embeddings, old metadata
+    newer = write_index(tmp_path / "newer", ["apple.md", "pear.md", "quince.md"])
+    (tmp_path / "embeddings.npy").write_bytes((tmp_path / "newer" / "embeddings.npy").read_bytes())
+    assert loaded_paths(server_side) == ["apple.md", "pear.md"]
+
+    # once the reindex finishes, the new index is picked up
+    for name in ("metadata.json", "index.json"):
+        (tmp_path / name).write_bytes((tmp_path / "newer" / name).read_bytes())
+    assert loaded_paths(server_side) == ["apple.md", "pear.md", "quince.md"]
+
+
+def test_index_rewritten_while_loading_is_not_served(tmp_path, monkeypatch):
+    """The search that overlaps the end of a reindex keeps the old index."""
+    store = write_index(tmp_path, ["apple.md"])
+    assert loaded_paths(store) == ["apple.md"]
+    write_index(tmp_path, ["apple.md", "pear.md"])  # a reindex landed between searches
+
+    real_load = json.load
+    landed = []
+
+    def load_as_another_reindex_lands(f, *args, **kwargs):
+        data = real_load(f, *args, **kwargs)
+        if not landed:  # right after the metadata has been read
+            landed.append(True)
+            write_index(tmp_path, ["apple.md", "pear.md", "plum.md"])
+        return data
+
+    with monkeypatch.context() as m:
+        m.setattr(json, "load", load_as_another_reindex_lands)
+        assert loaded_paths(store) == ["apple.md"]
+
+    assert loaded_paths(store) == ["apple.md", "pear.md", "plum.md"]
+
+
+def test_missing_files_clear_the_cached_index(tmp_path):
+    store = write_index(tmp_path, ["apple.md"])
+    assert loaded_paths(store) == ["apple.md"]
+
+    for name in ("embeddings.npy", "metadata.json", "index.json"):
+        (tmp_path / name).unlink()
+    assert store.load_embeddings() == (None, None, None)
+
+    write_index(tmp_path, ["pear.md"])
+    assert loaded_paths(store) == ["pear.md"]
+
+
+def test_search_results_do_not_write_into_the_cached_index(tmp_path):
+    import numpy as np
+    from unittest.mock import MagicMock
+    from temoa.engine.pipeline import EmbeddingPipeline
+
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    (vault / "apple.md").write_text("About apples.\n")
+    pipe = EmbeddingPipeline(vault_root=vault, storage_dir=tmp_path / "storage")
+    write_index(tmp_path / "storage", ["apple.md"])
+    pipe.engine.embed_text = MagicMock(return_value=np.array([1.0], dtype=np.float32))
+
+    (result,) = pipe.find_similar("apple", top_k=1)
+    result["description"] = "changed"
+    del result["content_length"]
+
+    assert pipe.store.load_embeddings()[1][0] == {"relative_path": "apple.md", "content_length": 10}

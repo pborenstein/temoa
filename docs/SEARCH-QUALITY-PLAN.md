@@ -160,6 +160,17 @@ Content reranking stays (DEC-107). This is the reference baseline: `temoa eval -
 
 **Batch judging (from 2026-11-29).** Agents almost never record judgments: they pipe `--json` through python and never see the judge hint. Claude grades logged searches in batches instead: `/tlatecpana:judge-batch` (the skill lives in the tlatecpana plugin; it runs from vault or repo sessions) runs `scripts/judge_batch.py prepare` (picks unjudged real searches, pools the top 10 of semantic and hybrid), Claude writes a verdict and reason per note, and `record` stores them under `claude`. About 380 logged searches qualify. Re-run the comparisons once 50 or more searches are judged.
 
+**Interim comparison, 2026-12-04 (39 judged searches).** The set was 24 searches graded 2026-11-29 and 11-30 on the old pipeline's results and 15 graded 2026-12-04 on the pipeline at `e154961`. The older judgments never graded notes the current pipeline surfaces, so the 15 are the fairer measure.
+
+| Graded | Mode | First result relevant | Relevant notes in top 10 | Floods |
+|:-------|:-----|:----------------------|:-------------------------|:-------|
+| 2026-12-04 (15 searches, current pipeline) | semantic | 12 of 15 | 46 of 53 | 2 |
+| | hybrid | 11 of 15 | 45 of 53 | 0 |
+| 2026-11-29 and 11-30 (24 searches, old pipeline) | semantic | 20 of 24 | 101 of 154 | 0 |
+| | hybrid | 18 of 24 | 98 of 154 | 0 |
+
+On the fairer 15 the modes are level on first result, and hybrid's advantage is floods: both semantic floods are there (`rejection sensitive dysphoria`, `I did not say fuck you father`). Three named queries went semantic first and hybrid second or third (`gh-repopotamus`, `zeitgeist`, `Autotiv company analysis Perplexity`), two of them in the newer 15. The default stays open until about 50 judged searches.
+
 Candidates already on the list, in the order the example suggests:
 
 1. Position-aware reranker blending (qmd's ratio by rank), aimed at BM25 floods.

@@ -653,7 +653,7 @@ Strip temoa to a pure search engine:
 - Three files are renamed one after another, not as one transaction; the retry covers the gap for the length check
 - A failed rebuild costs only time
 
-**See Also**: ARCHITECTURAL-REVIEW-2026-12.md B1; Entry 125
+**See Also**: ARCHITECTURAL-REVIEW-2026-12.md B1; Entry 125; DEC-112 amends point 2: a failed reload now keeps the last index that loaded
 
 ---
 
@@ -681,5 +681,37 @@ Strip temoa to a pure search engine:
 - On this evidence the misaligned slice moves a few notes at ranks 7-10
 
 **See Also**: ARCHITECTURAL-REVIEW-2026-12.md A3, A5; MISS-ANALYSIS.md; Entry 125
+
+---
+
+## DEC-112: The Server Keeps the Embedding Index in Memory (2026-12-04)
+
+**Status**: Accepted. Live since 2026-12-04; retrieval median 424 ms to 152 ms on 15 paired searches through the server
+
+**Context**:
+- Every search read `embeddings.npy` (100 MB) and `metadata.json` (33 MB) from disk: 214 ms at the median in the review's measurement, paid twice in hybrid, where the similarity backfill loads the index again. `ARCHITECTURE.md` put the cost at 30 ms
+- `BM25Index` already keeps its index in memory and reloads when its files change (DEC-105). Priority 2 item 6 of the architecture review asked for the same for embeddings
+
+**Decision**:
+1. `EmbeddingStore` keeps the last index that loaded, `(stamp, (embeddings, metadata, index_info))`. The stamp is the `(mtime_ns, size)` of all three index files, compared on every load
+2. Changed files are read again. The stamp is taken before the read and compared after it, and embeddings and metadata must agree in length. A read that fails either way is dropped and the last index that loaded keeps being served
+3. A save or clear by the store itself drops the cached copy, so the next load reads the files
+4. The cache lives in the store, not in the server's client cache, so any long-lived process has it, `temoa eval` included. `pipeline.py` and `synthesis.py` are unchanged
+5. No lock. Every server handler still runs on the event loop
+
+**Alternatives considered**:
+- Cache the objects handed to `save_embeddings()`: rejected. What `load_embeddings()` returns would then differ in type before and after a reload, because JSON turns tuples into lists and dates into strings, and `_find_changed_files()` compares dates from that file
+- Make the array read-only (`flags.writeable = False`): not done. The metadata dicts have no such guard, so the docstring says callers must not modify what comes back, and a test checks that search results are copies
+- Also drop hybrid's second query embedding and its per-hit metadata scan: left open. They are about 60 ms and one scan, against 214 ms per load
+
+**Consequences**:
+- Retrieval median 424 ms to 152 ms, whole search 1,185 ms to 887 ms, on 15 paired semantic searches (limit 10, rerank on); all 15 faster
+- The server holds about 100 MB of embeddings plus the parsed metadata for its lifetime
+- A search that overlaps a reindex gets the old index instead of no results
+- Ranks unchanged: semantic identical on 39 of 39 judged searches, hybrid on 38 of 39, with the one move explained by the index growing between the two runs
+- Moving handlers off the event loop (review item 8) needs a lock on both caches
+- 326 tests
+
+**See Also**: ARCHITECTURAL-REVIEW-2026-12.md Priority 2 item 6 and section 3; DEC-105; DEC-110; Entry 126
 
 ---

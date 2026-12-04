@@ -609,3 +609,21 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-108, DEC-109, DEC-110, DEC-111
 
 **Files**: `src/temoa/bm25_index.py`, `synthesis.py`, `engine/engine.py`, `engine/pipeline.py`, `engine/store.py`, `engine/vault_reader.py`, `pipeline.py`, `search_core.py`, `SEARCH-MECHANISMS.md`, see commit
+
+## Entry 126: The Server Keeps the Embedding Index in Memory (2026-12-04)
+
+**What**: `EmbeddingStore` serves the embedding index from memory and rereads it only when its files change. A semantic search's retrieval fell from a median of 424 ms to 152 ms with ranks unchanged.
+
+**Why**: Priority 2 item 6 of the architecture review. Every search read 133 MB of index files from disk, twice in hybrid, the largest avoidable cost the review measured.
+
+**How**:
+- The reload check `BM25Index` already has, on all three index files. A save or clear drops the copy; a read that fails or overlaps a reindex keeps the last index that loaded (DEC-112)
+- `pipeline.py` and `synthesis.py` are untouched: hybrid's second load is a cache hit
+- Checked three ways: 326 tests (7 new); after 15 full-pipeline searches on the live index the cache was byte-identical to a fresh read; eval ranks identical on 39 of 39 semantic searches and 38 of 39 hybrid, the one move coming from the index growing at the 14:45 cron between runs
+- The server was restarted at 14:51 with `launchctl kickstart -k`
+- Also this session: hybrid vs semantic on 39 judged searches stays open. On the 15 graded on the current pipeline, right note first in 12 of 15 (semantic) and 11 of 15 (hybrid); semantic has both floods
+- `temoa eval` with both modes in one process died on GPU memory beside the live server; one `--mode` per process ran every time
+
+**Decisions**: DEC-112
+
+**Files**: `src/temoa/engine/store.py`, `tests/test_index_reload.py`, `ARCHITECTURE.md`, `TESTING.md`, `SEARCH-QUALITY-PLAN.md`, see commit

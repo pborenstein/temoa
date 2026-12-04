@@ -57,12 +57,12 @@ uv run python -m pytest --cov=src/temoa --cov-report=html
 | Chunking | `test_chunking.py` | 19 |
 | CLI search, CLI/server parity, CLI via server + fallback, search identity, judge, eval, vaults | `test_cli.py` | 86 |
 | Configuration | `test_config.py` | 8 |
-| Edge Cases | `test_edge_cases.py` | 21 |
+| Edge Cases | `test_edge_cases.py` | 26 |
 | Eval scoring | `test_evaluation.py` | 5 |
 | Transcript harvester | `test_harvest_transcripts.py` | 15 |
-| Index reload (server sees CLI reindex) | `test_index_reload.py` | 6 |
-| Pipeline | `test_pipeline.py` | 32 |
-| Incremental reindex on a chunked index | `test_reindex.py` | 6 |
+| Index reload (BM25 and embeddings; the server sees a CLI reindex) | `test_index_reload.py` | 13 |
+| Pipeline | `test_pipeline.py` | 33 |
+| Incremental reindex on a chunked index | `test_reindex.py` | 11 |
 | Reranker | `test_reranker.py` | 9 |
 | Review sheet and record | `test_review.py` | 10 |
 | Batch judging selection and checks | `test_judge_batch.py` | 2 |

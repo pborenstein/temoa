@@ -92,9 +92,9 @@ Because retrieval returns a fixed-size candidate pool, filters in `QueryFilterSt
 | Embedding model | At startup, per cached vault | Never; restart to change models |
 | Cross-encoder | At startup | Never |
 | BM25 index | On the first hybrid or BM25 search | When `bm25_index.pkl` or `bm25_metadata.pkl` changes (checked by two `stat` calls per search) |
-| Embeddings and metadata | Not held | Read from disk on every search, about 30 ms for 9,000 notes |
+| Embeddings and metadata | On the first search | When `embeddings.npy`, `metadata.json` or `index.json` changes (checked by three `stat` calls per search) |
 
-A reindex by any process, including cron's `temoa reindex`, reaches the running server on its next search. A changed BM25 pair is swapped in only when both files load and agree, so a search during a reindex uses the old index. Saves write each file under a temporary name and rename it into place.
+A reindex by any process, including cron's `temoa reindex`, reaches the running server on its next search. A changed BM25 pair, or a changed embedding index, is swapped in only when its files load and agree, so a search during a reindex uses the old index. Saves write each file under a temporary name and rename it into place.
 
 The server needs a restart only after a code change. Until then the fingerprint differs, and the CLI searches locally.
 
