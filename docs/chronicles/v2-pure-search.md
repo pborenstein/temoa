@@ -627,3 +627,21 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-112
 
 **Files**: `src/temoa/engine/store.py`, `tests/test_index_reload.py`, `ARCHITECTURE.md`, `TESTING.md`, `SEARCH-QUALITY-PLAN.md`, see commit
+
+## Entry 127: Vault Fixes, Threaded Server, a 140k-Chunk Corpus (2026-12-04)
+
+**What**: Review Priority 2's small fixes and item 8, then a scale test on the 1002 corpus, then the call to drop multi-vault.
+
+**Why**: Priority 2 was next. 1002 (1,003 Gutenberg books) is nine times amoxtli's size and tests what amoxtli can't.
+
+**How**:
+- `TimeAwareScorer`: `is_relative_to()` for the vault check; ages floored at zero (5316e12)
+- `--vault` by name or path through one `resolve_vault()`; `model_storage_dir()` for where a model's index lives; the server uses each vault's model; `index.json` records `vault_path` on every save, so `/vaults` shows amoxtli indexed (39252c1)
+- Handlers on worker threads, caches locked, BM25 build swaps atomically, 409 on a second reindex, `/reindex` keeps the cached client (7c37a61, DEC-113)
+- Semantic eval unchanged at right note first in 32 of 39. The 21:45 cron reindex reached the server without a restart
+- 1002: `text-files/` (a duplicate of every book) moved to `~/Obsidian/1002-text-files/`. Full rebuild 20 min 50 s, almost all embedding; BM25 build under a minute; 140,092 chunks; peak 2.8 GB. Warm search 0.9-1.6 s semantic, 1.7-2.5 s hybrid. About 40% of a search is `_get_content_description` reading whole 550 KB files for each candidate; BM25 scoring does not show in the profile
+- Multi-vault has no user since the web UI went: drop it (DEC-114)
+
+**Decisions**: DEC-113, DEC-114
+
+**Files**: `storage.py`, `cli.py`, `server.py`, `client_cache.py`, `engine/store.py`, `bm25_index.py`, `tests/test_concurrency.py`, `ARCHITECTURE.md`

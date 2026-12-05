@@ -697,7 +697,7 @@ Strip temoa to a pure search engine:
 2. Changed files are read again. The stamp is taken before the read and compared after it, and embeddings and metadata must agree in length. A read that fails either way is dropped and the last index that loaded keeps being served
 3. A save or clear by the store itself drops the cached copy, so the next load reads the files
 4. The cache lives in the store, not in the server's client cache, so any long-lived process has it, `temoa eval` included. `pipeline.py` and `synthesis.py` are unchanged
-5. No lock. Every server handler still runs on the event loop
+5. No lock. Every server handler still runs on the event loop (superseded by DEC-113: the store now has a lock)
 
 **Alternatives considered**:
 - Cache the objects handed to `save_embeddings()`: rejected. What `load_embeddings()` returns would then differ in type before and after a reload, because JSON turns tuples into lists and dates into strings, and `_find_changed_files()` compares dates from that file
@@ -713,5 +713,59 @@ Strip temoa to a pure search engine:
 - 326 tests
 
 **See Also**: ARCHITECTURAL-REVIEW-2026-12.md Priority 2 item 6 and section 3; DEC-105; DEC-110; Entry 126
+
+---
+
+## DEC-113: Server Handlers Run on Worker Threads; Shared Caches Are Locked (2026-12-04)
+
+**Status**: Accepted. Live since 2026-12-04 21:31
+
+**Context**:
+- Every endpoint was `async def` and ran PyTorch inference, file reads and `/reindex` on the event loop, so the server handled one request at a time and a reindex stalled every search and `/health` (review B4, Priority 2 item 8)
+- DEC-112 point 5 left the in-memory index unlocked because only the event loop touched it
+
+**Decision**:
+1. Handlers that only block are plain `def` (FastAPI runs them on its thread pool). `/search` stays `async` for the search log and runs vault lookup and `run_search()` through `run_in_threadpool`
+2. One lock each on `ClientCache` (held while a missing client is built, so a model loads once), `EmbeddingStore._index`, `BM25Index`, the lazily loaded embedding model, and `RateLimiter`
+3. A search takes its arrays (or its BM25 scores and documents) under the lock and searches without it. Indexes are replaced, never changed in place
+4. `BM25Index.build()` swaps scores and documents together; before, documents changed before the corpus was tokenized
+5. `SynthesisClient.reindex_lock`: a second `/reindex` of a vault gets 409
+6. `/reindex` keeps the cached client. The store and BM25 reload changed files on their own, so evicting it only forced a 10-20 s model reload
+
+**Alternatives considered**:
+- `run_in_threadpool` in every handler: kept for `/search` only; plain `def` is simpler where nothing is awaited
+- Build missing clients outside the cache lock: rejected for now. One vault in practice, and building under the lock is what keeps the model from loading twice
+
+**Consequences**:
+- `/health` answered in 0.10 s while two searches ran (0.37 s, 0.56 s). A test holds `/reindex` open and checks `/health` answers and a second reindex gets 409; with `async def` it waited the full 10 s
+- Concurrent searches share the GPU; memory under load is unmeasured
+- 340 tests
+
+**See Also**: ARCHITECTURAL-REVIEW-2026-12.md B4; DEC-112 (amends point 5); Entry 127
+
+---
+
+## DEC-114: One Vault per Server; the CLI Takes Any Folder (2026-12-04)
+
+**Status**: Accepted, not yet built
+
+**Context**:
+- Multi-vault (a `vaults` list, name lookup, per-vault model and storage, an LRU client cache, `/vaults`, `?vault=`) served the web UI's vault switcher, removed in v2.0
+- All 661 server searches in the log are amoxtli; the `temoa-search` skill never passes `--vault`
+- The day's B2/B3 defects (wrong model, mismatched storage paths, `--vault` rejecting names) all lived in that code
+
+**Decision**:
+1. The server serves the configured vault only: no `vaults` list, no client cache, no `/vaults`, no `?vault=`
+2. `--vault PATH` stays on the local CLI commands, so any folder can be indexed into `<folder>/.temoa/` and searched in-process (corpus experiments such as 1002)
+
+**Alternatives considered**:
+- Keep multi-vault: rejected. No user, and it is where the defects were
+- Run a second server per corpus: not needed; in-process search is enough for experiments
+
+**Consequences**:
+- `--vault NAME` (added in 39252c1) goes away; the default vault needs no flag
+- Searching a second corpus costs a full load per process (5-7 s on 1002)
+
+**See Also**: DEC-113; Entry 127
 
 ---

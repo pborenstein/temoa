@@ -103,7 +103,13 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Review A3 (aligned rerank slice) and A5 (titles in embeddings): built, measured, reverted — DEC-111
 - [x] Review B1: atomic embedding saves; a rebuild keeps the old index — DEC-110
 - [x] Review Priority 2: the server keeps the embedding index in memory and rereads it when its files change; retrieval median 424 ms to 152 ms — DEC-112, Entry 126
-- [ ] Review Priority 2, the rest: non-blocking server handlers (both caches then need a lock); metadata-mask pre-filters (step 8 of MODERNIZATION.md); model and `--vault` fixes; `TimeAwareScorer` and `sqlite3` smaller fixes; hybrid's second query embedding and per-hit metadata scan; descriptions read per result
+- [x] Review Priority 2: `TimeAwareScorer` fixes; `--vault` by name, each vault's model, one storage-dir rule — Entry 127
+- [x] Review Priority 2: handlers on worker threads, caches locked — DEC-113, Entry 127
+- [x] Scale test on 1002 (140k chunks): description reads dominate; BM25 keeps up — Entry 127
+- [ ] Drop multi-vault: one vault per server, `--vault PATH` on local CLI commands — DEC-114
+- [ ] Descriptions read per result: frontmatter only, final results only (measure on 1002 and with `temoa eval`)
+- [ ] Review Priority 2, the rest: metadata-mask pre-filters (step 8 of MODERNIZATION.md); stdlib `sqlite3` for the log; hybrid's second query embedding and per-hit metadata scan
+- [ ] `temoa index` prints chunk count as "Files indexed"
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)
 - [ ] Zeitgeist snapshot chunking (see ZEITGEIST-INTEGRATION.md)

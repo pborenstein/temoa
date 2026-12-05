@@ -1,7 +1,7 @@
 # Temoa Testing Guide
 
-**Last Updated**: 2026-11-28
-**Test Baseline**: 308 passed, 0 failed, 0 skipped
+**Last Updated**: 2026-12-04
+**Test Baseline**: 340 passed, 0 failed, 0 skipped
 
 ---
 
