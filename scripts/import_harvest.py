@@ -19,7 +19,6 @@ log, so the file is the record of what review took out.
 Safe to rerun: a path judged again by "harvest" replaces the earlier verdict.
 """
 import argparse
-import asyncio
 import json
 import sqlite3
 import sys
@@ -94,7 +93,7 @@ def main():
     db.close()
 
     log = SearchLog(log_path)
-    asyncio.run(log.init())
+    log.init()
 
     imported = unmatched = 0
     skipped = []
@@ -131,7 +130,7 @@ def main():
                                   "found_by": "temoa" if verdict == "used" else
                                   ("grep" if c.get("grep") else "other")})
         if judgments and not args.dry_run:
-            asyncio.run(log.judge(log_id, judgments, judge="harvest", session=cand.get("session")))
+            log.judge(log_id, judgments, judge="harvest", session=cand.get("session"))
         if judgments:
             imported += 1
             n_used = sum(j["verdict"] == "used" for j in judgments)

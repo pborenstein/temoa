@@ -1,6 +1,5 @@
 """Tests for SearchLog — SQLite-backed query log."""
 
-import asyncio
 import json
 from pathlib import Path
 
@@ -19,8 +18,9 @@ def search_log(log_path):
     return SearchLog(log_path)
 
 
-def run(coro):
-    return asyncio.run(coro)
+def run(value):
+    """SearchLog was async until 2026-12-04; the calls now return values."""
+    return value
 
 
 def test_init_creates_db(log_path, search_log):
@@ -155,3 +155,25 @@ def test_log_search_returns_id_and_stores_identity(search_log):
     row = run(search_log.recent(1))[0]
     assert row["id"] == second
     assert (row["caller"], row["session"], row["served_by"]) == ("cli", "s-1", "server")
+
+
+def test_concurrent_writes_from_threads(search_log):
+    """Server handlers log from worker threads; every row lands, ids distinct."""
+    import threading
+    search_log.init()
+    ids = []
+    threads = [threading.Thread(target=lambda i=i: ids.append(search_log.log_search(query=f"q{i}")))
+               for i in range(16)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(set(ids)) == 16
+    assert search_log.get_stats()["total_searches"] == 16
+
+
+def test_init_turns_on_wal(search_log, log_path):
+    import sqlite3
+    search_log.init()
+    with sqlite3.connect(log_path) as conn:
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"

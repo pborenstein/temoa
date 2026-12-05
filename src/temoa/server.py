@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from .__version__ import __version__
@@ -99,7 +98,7 @@ async def lifespan(app: FastAPI):
         logger.info("  ✓ Time-aware scorer initialized")
 
         search_log = SearchLog(search_log_path(config.storage_dir))
-        await search_log.init()
+        search_log.init()
         logger.info("  ✓ Search log initialized")
 
         app.state.config = config
@@ -152,9 +151,8 @@ def _get_client(request: Request) -> tuple[SynthesisClient, Path, str]:
 # Endpoints
 # --------------------------------------------------------------------------- #
 
-# Handlers that only do blocking work are plain `def`: FastAPI runs them on
-# worker threads, so a slow search or a reindex never stalls the event loop.
-# /search stays async for the search log and hands its blocking part to a thread.
+# Every handler is plain `def`: FastAPI runs them on worker threads, so a
+# slow search or a reindex never stalls the event loop (DEC-113).
 
 @app.get("/health")
 def health(request: Request):
@@ -260,7 +258,7 @@ def reindex(
 
 
 @app.get("/search")
-async def search(
+def search(
     request: Request,
     q: str = Query(..., min_length=1, description="Search query"),
     limit: Optional[int] = Query(default=None, ge=1, le=1000),
@@ -337,13 +335,13 @@ async def search(
         time_scorer=request.app.state.time_scorer,
         query_expander=request.app.state.query_expander,
     )
-    outcome = await run_in_threadpool(
-        run_search, synthesis, q, options,
+    outcome = run_search(
+        synthesis, q, options,
         config=config, vault_path=vault_path, vault_name=vault_name, services=services,
     )
 
     search_log: SearchLog = request.app.state.search_log
-    log_id = await search_log.log_search(**outcome.log_fields(
+    log_id = search_log.log_search(**outcome.log_fields(
         query=q, vault=vault_name, options=options,
         caller=caller, session=session, served_by="server",
     ))

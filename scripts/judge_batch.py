@@ -23,7 +23,6 @@ characters (pasted passages), or repeat a query already judged. Run one
 `prepare` at a time: it loads the models once and runs both modes in-process.
 """
 import argparse
-import asyncio
 import json
 import re
 import sqlite3
@@ -188,11 +187,9 @@ def record(args, config, log_path):
         return
     log = SearchLog(log_path)
 
-    async def write():
-        await log.init()
-        for sid, js in by_search.items():
-            await log.judge(sid, js, judge="claude", session="judge-batch")
-    asyncio.run(write())
+    log.init()
+    for sid, js in by_search.items():
+        log.judge(sid, js, judge="claude", session="judge-batch")
     with open(Path(config.storage_dir) / "claude-judgments.jsonl", "a", encoding="utf-8") as f:
         for r in reasons:
             f.write(json.dumps(r) + "\n")

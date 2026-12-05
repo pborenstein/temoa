@@ -11,12 +11,11 @@ import json
 import logging
 import os
 import statistics
-from contextlib import asynccontextmanager
+import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
-
-import aiosqlite
 
 logger = logging.getLogger(__name__)
 
@@ -101,25 +100,33 @@ class SearchLog:
     def __init__(self, path: Path):
         self.path = path
 
-    @asynccontextmanager
-    async def _conn(self):
-        async with aiosqlite.connect(self.path) as conn:
-            conn.row_factory = aiosqlite.Row
+    @contextmanager
+    def _conn(self):
+        # A connection per call, so the server's worker threads and the CLI
+        # never share one. WAL lets a reader and a writer overlap; the busy
+        # timeout waits out another process's write instead of failing.
+        conn = sqlite3.connect(self.path, timeout=5)
+        try:
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA busy_timeout = 5000")
             yield conn
-            await conn.commit()
+            conn.commit()
+        finally:
+            conn.close()
 
-    async def init(self) -> None:
-        async with self._conn() as conn:
-            await conn.executescript(_SCHEMA)
-            cols = {r["name"] for r in await (await conn.execute("PRAGMA table_info(searches)")).fetchall()}
+    def init(self) -> None:
+        with self._conn() as conn:
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.executescript(_SCHEMA)
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(searches)").fetchall()}
             for name, sqltype in _ADDED_COLUMNS.items():
                 if name not in cols:
-                    await conn.execute(f"ALTER TABLE searches ADD COLUMN {name} {sqltype}")
+                    conn.execute(f"ALTER TABLE searches ADD COLUMN {name} {sqltype}")
                     logger.info(f"Search log migrated: added column {name}")
-            await conn.executescript(_POST_MIGRATION)
+            conn.executescript(_POST_MIGRATION)
         logger.info(f"Search log initialized: {self.path}")
 
-    async def log_search(
+    def log_search(
         self,
         *,
         query: str,
@@ -147,8 +154,8 @@ class SearchLog:
             for r in results
         ])
 
-        async with self._conn() as conn:
-            cur = await conn.execute(
+        with self._conn() as conn:
+            cur = conn.execute(
                 """
                 INSERT INTO searches
                   (timestamp, query, vault, mode, "limit", rerank, expand_query,
@@ -179,9 +186,9 @@ class SearchLog:
             )
             return cur.lastrowid
 
-    async def get_stats(self) -> dict[str, Any]:
-        async with self._conn() as conn:
-            row = await (await conn.execute(
+    def get_stats(self) -> dict[str, Any]:
+        with self._conn() as conn:
+            row = (conn.execute(
                 "SELECT COUNT(*) as total, MIN(timestamp) as first, MAX(timestamp) as last FROM searches WHERE error IS NULL"
             )).fetchone()
             total = row["total"]
@@ -189,14 +196,13 @@ class SearchLog:
             last = row["last"]
 
             by_mode = {}
-            async with conn.execute(
+            for r in conn.execute(
                 "SELECT mode, COUNT(*) as n FROM searches WHERE error IS NULL GROUP BY mode"
-            ) as cur:
-                async for r in cur:
-                    by_mode[r["mode"] or "unknown"] = r["n"]
+            ):
+                by_mode[r["mode"] or "unknown"] = r["n"]
 
             timing = {}
-            t_row = await (await conn.execute(
+            t_row = (conn.execute(
                 """SELECT
                      AVG(retrieval_ms) as avg_retrieval,
                      AVG(total_ms)     as avg_total
@@ -215,39 +221,39 @@ class SearchLog:
             "timing": timing,
         }
 
-    async def recent(self, n: int = 20, session: Optional[str] = None) -> list[dict[str, Any]]:
+    def recent(self, n: int = 20, session: Optional[str] = None) -> list[dict[str, Any]]:
         """Return the n most recent searches as plain dicts, optionally for one
         session. Each carries ``judged``: how many paths have judgments."""
         select = ("SELECT s.*, (SELECT COUNT(*) FROM judgments j WHERE j.search_id = s.id) AS judged "
                   "FROM searches s")
-        async with self._conn() as conn:
+        with self._conn() as conn:
             if session:
-                cur = await conn.execute(
+                cur = conn.execute(
                     f"{select} WHERE s.session = ? ORDER BY s.id DESC LIMIT ?", (session, n)
                 )
             else:
-                cur = await conn.execute(f"{select} ORDER BY s.id DESC LIMIT ?", (n,))
-            rows = await cur.fetchall()
+                cur = conn.execute(f"{select} ORDER BY s.id DESC LIMIT ?", (n,))
+            rows = cur.fetchall()
         return [dict(r) for r in rows]
 
-    async def get_search(self, search_id: int) -> Optional[dict[str, Any]]:
-        async with self._conn() as conn:
-            row = await (await conn.execute(
+    def get_search(self, search_id: int) -> Optional[dict[str, Any]]:
+        with self._conn() as conn:
+            row = (conn.execute(
                 "SELECT * FROM searches WHERE id = ?", (search_id,)
             )).fetchone()
         return dict(row) if row else None
 
-    async def judge(self, search_id: int, judgments: list[dict], *, judge: str,
+    def judge(self, search_id: int, judgments: list[dict], *, judge: str,
                     session: Optional[str] = None) -> int:
         """Record judgments for one search; a path judged again by the same
         judge replaces the earlier verdict. Each judgment is a dict with
         ``path``, ``verdict`` and optional ``found_by``. Returns rows written."""
         ts = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-        async with self._conn() as conn:
+        with self._conn() as conn:
             for j in judgments:
                 if j["verdict"] not in VERDICTS:
                     raise ValueError(f"unknown verdict {j['verdict']!r}")
-                await conn.execute(
+                conn.execute(
                     """
                     INSERT INTO judgments (search_id, path, verdict, found_by, judge, session, timestamp)
                     VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -259,14 +265,14 @@ class SearchLog:
                 )
         return len(judgments)
 
-    async def judgments_for(self, search_id: int) -> list[dict[str, Any]]:
-        async with self._conn() as conn:
-            rows = await (await conn.execute(
+    def judgments_for(self, search_id: int) -> list[dict[str, Any]]:
+        with self._conn() as conn:
+            rows = (conn.execute(
                 "SELECT * FROM judgments WHERE search_id = ? ORDER BY id", (search_id,)
             )).fetchall()
         return [dict(r) for r in rows]
 
-    async def judged_searches(self, judges: Optional[list[str]] = None) -> list[dict[str, Any]]:
+    def judged_searches(self, judges: Optional[list[str]] = None) -> list[dict[str, Any]]:
         """Every judged search with its query and judged paths, oldest first.
 
         ``relevant`` is the set of used and missed paths, ``irrelevant`` the
@@ -276,8 +282,8 @@ class SearchLog:
         if judges:
             where = f"WHERE j.judge IN ({','.join('?' * len(judges))})"
             params = list(judges)
-        async with self._conn() as conn:
-            rows = await (await conn.execute(
+        with self._conn() as conn:
+            rows = (conn.execute(
                 f"""SELECT j.search_id, s.query, s.mode, j.path, j.verdict, j.judge
                     FROM judgments j JOIN searches s ON s.id = j.search_id
                     {where} ORDER BY j.search_id, j.id""", params

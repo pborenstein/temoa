@@ -3,7 +3,6 @@
 These pin down what the CLI returns today, so the same expectations can be
 checked when the CLI starts asking the warm server first (DEC-105).
 """
-import asyncio
 import json
 
 import pytest
@@ -197,9 +196,9 @@ def test_output_says_how_to_judge(vault, isolated_search_log):
 
 def test_search_is_logged_to_isolated_log(vault, isolated_search_log):
     log = SearchLog(isolated_search_log)
-    asyncio.run(log.init())
+    log.init()
     search("a query only this test sends", "--no-rerank")
-    row = asyncio.run(log.recent(1))[0]
+    row = log.recent(1)[0]
     assert row["query"] == "a query only this test sends"
     assert row["mode"] == "semantic"
 
@@ -207,7 +206,7 @@ def test_search_is_logged_to_isolated_log(vault, isolated_search_log):
 def test_search_logs_vault_name_not_path(vault, isolated_search_log):
     log = SearchLog(isolated_search_log)
     search("vault name check", "--no-rerank")
-    row = asyncio.run(log.recent(1))[0]
+    row = log.recent(1)[0]
     assert row["query"] == "vault name check"
     assert not row["vault"].startswith("/")
 
@@ -355,8 +354,8 @@ def via_server(server, monkeypatch):
 
 def log_count(path):
     log = SearchLog(path)
-    asyncio.run(log.init())
-    return asyncio.run(log.get_stats())["total_searches"]
+    log.init()
+    return log.get_stats()["total_searches"]
 
 
 @pytest.mark.parametrize("cli_args,params", PARITY_CASES)
@@ -462,7 +461,7 @@ def test_falls_back_when_server_predates_fingerprints(via_server, monkeypatch):
 # --------------------------------------------------------------------------- #
 
 def row_by_id(path, log_id):
-    rows = asyncio.run(SearchLog(path).recent(50))
+    rows = SearchLog(path).recent(50)
     return next(r for r in rows if r["id"] == log_id)
 
 
@@ -519,7 +518,7 @@ def test_direct_http_caller_defaults_to_http(server, isolated_search_log):
 def test_text_output_shows_search_id(vault, isolated_search_log, no_session_env):
     result = CliRunner().invoke(main, ["search", "compost", "--no-rerank"])
     assert result.exit_code == 0, result.output
-    last_id = asyncio.run(SearchLog(isolated_search_log).recent(1))[0]["id"]
+    last_id = SearchLog(isolated_search_log).recent(1)[0]["id"]
     assert f"[search {last_id}]" in result.stdout
 
 
@@ -554,7 +553,7 @@ def gleaning_search(vault, no_session_env):
 
 
 def judgments(log_path, search_id):
-    return asyncio.run(SearchLog(log_path).judgments_for(search_id))
+    return SearchLog(log_path).judgments_for(search_id)
 
 
 def test_judge_records_all_verdicts(gleaning_search, isolated_search_log):

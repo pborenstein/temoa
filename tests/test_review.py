@@ -1,5 +1,4 @@
 """temoa review: sheet in, ticks out, judgments recorded under "philip"."""
-import asyncio
 import json
 import sqlite3
 
@@ -123,15 +122,12 @@ def test_cli_round_trip(vault, tmp_path, monkeypatch):
 
     log = SearchLog(log_path)
 
-    async def seed():
-        await log.init()
-        sid = await log.log_search(query="Josiah reform", results=[
-            {"relative_path": "Reference/Temple Scroll.md", "similarity_score": 0.6},
-            {"relative_path": "Reference/Josiah seal.md", "similarity_score": 0.5}])
-        await log.judge(sid, [{"path": "Reference/Josiah seal.md", "verdict": "used"},
-                              {"path": "L/altar to siddur.md", "verdict": "missed"}], judge="agent")
-        return sid
-    sid = asyncio.run(seed())
+    log.init()
+    sid = log.log_search(query="Josiah reform", results=[
+        {"relative_path": "Reference/Temple Scroll.md", "similarity_score": 0.6},
+        {"relative_path": "Reference/Josiah seal.md", "similarity_score": 0.5}])
+    log.judge(sid, [{"path": "Reference/Josiah seal.md", "verdict": "used"},
+                    {"path": "L/altar to siddur.md", "verdict": "missed"}], judge="agent")
 
     result = CliRunner().invoke(main, ["review", "sheet"])
     assert result.exit_code == 0, result.output
@@ -162,10 +158,8 @@ def test_record_refuses_bad_links(vault, tmp_path, monkeypatch):
     monkeypatch.setenv("TEMOA_SEARCH_LOG", str(log_path))
     log = SearchLog(log_path)
 
-    async def seed():
-        await log.init()
-        return await log.log_search(query="q", results=[{"relative_path": "L/unrelated.md"}])
-    sid = asyncio.run(seed())
+    log.init()
+    sid = log.log_search(query="q", results=[{"relative_path": "L/unrelated.md"}])
     sheet = vault / "Utilities" / "temoa-review.md"
     sheet.parent.mkdir()
     sheet.write_text(f"## Search {sid}\n\n- [x] [[L/unrelated|unrelated]]\n\nMissed:\n- [[Bible Unearthed]]\n")

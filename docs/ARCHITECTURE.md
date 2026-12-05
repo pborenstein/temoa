@@ -99,7 +99,7 @@ The server needs a restart only after a code change. Until then the fingerprint 
 
 ### Concurrency
 
-Requests run on worker threads, not on the event loop. The handlers are plain `def`, except `/search`, which hands retrieval to a thread and awaits the search log. Searches run side by side, and `/health` answers while a search or `/reindex` runs.
+Requests run on worker threads, not on the event loop. Every handler is plain `def`. The search log uses stdlib `sqlite3` with a connection per call, WAL, and a 5 s busy timeout, so threads and the CLI write it side by side. Searches run side by side, and `/health` answers while a search or `/reindex` runs.
 
 | Shared state | Lock | Held while |
 |:-------------|:-----|:-----------|

@@ -224,14 +224,13 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
                 client, query, options,
                 config=config, vault_path=vault_path, vault_name=vault_name,
             )
-            import asyncio as _asyncio
             from .search_log import SearchLog as _SearchLog, search_log_path as _search_log_path
             _log = _SearchLog(_search_log_path(storage_dir))
-            _asyncio.run(_log.init())
-            log_id = _asyncio.run(_log.log_search(**outcome.log_fields(
+            _log.init()
+            log_id = _log.log_search(**outcome.log_fields(
                 query=query, vault=vault_name, options=options,
                 caller=caller, session=session, served_by="local",
-            )))
+            ))
             result_data = {**outcome.response, "served_by": "local", "log_id": log_id}
 
         results = result_data.get('results', [])
@@ -608,7 +607,6 @@ def review_sheet(include_done, force):
 @click.option("--dry-run", is_flag=True, help="Report without recording")
 def review_record(dry_run):
     """Store the sheet's marks as "philip" judgments and compare with the others."""
-    import asyncio
     import sqlite3
     from .review import LinkResolver, agreement, judgments_from, parse_sheet, returned_paths
 
@@ -655,12 +653,10 @@ def review_record(dry_run):
         raise click.ClickException("nothing recorded; fix the links above and run again")
 
     if not dry_run:
-        async def _write():
-            await search_log.init()
-            for sid, judgments in to_record:
-                if judgments:
-                    await search_log.judge(sid, judgments, judge="philip")
-        asyncio.run(_write())
+        search_log.init()
+        for sid, judgments in to_record:
+            if judgments:
+                search_log.judge(sid, judgments, judge="philip")
 
     n = sum(len(j) for _, j in to_record)
     verb = "Would record" if dry_run else "Recorded"
@@ -698,7 +694,6 @@ def judge(search_id, used, irrelevant, missed, found_by, judge_name, session, va
       temoa judge 642 --used a.md --irrelevant b.md --missed c.md
       temoa judge 642 --missed "Daily/2026/06-June/2026-06-13-Sa.md" --found-by grep
     """
-    import asyncio
     import os
     from .config import Config
     from .search_log import SearchLog, search_log_path
@@ -716,11 +711,8 @@ def judge(search_id, used, irrelevant, missed, found_by, judge_name, session, va
         raise click.ClickException(f"no search log at {log_path}")
     search_log = SearchLog(log_path)
 
-    async def _load():
-        await search_log.init()
-        return await search_log.get_search(search_id)
-
-    row = asyncio.run(_load())
+    search_log.init()
+    row = search_log.get_search(search_id)
     if row is None:
         raise click.ClickException(f"no search with id {search_id}; temoa log lists recent ids")
 
@@ -763,7 +755,7 @@ def judge(search_id, used, irrelevant, missed, found_by, judge_name, session, va
     if problems:
         raise click.UsageError("nothing recorded:\n  " + "\n  ".join(problems))
 
-    asyncio.run(search_log.judge(search_id, judgments, judge=judge_name, session=session))
+    search_log.judge(search_id, judgments, judge=judge_name, session=session)
 
     if output_json:
         click.echo(json.dumps({"search_id": search_id, "query": row["query"], "judge": judge_name,
@@ -801,7 +793,6 @@ def eval_cmd(mode, pools, rerank, rerank_texts, time_boost, judges, detail, vaul
       temoa eval --mode semantic --pool 0 --pool 100
       temoa eval --judge harvest --detail
     """
-    import asyncio
     from .config import Config
     from .evaluation import K, ConfigScore, EvalConfig, score_query
     from .search_core import SearchOptions, SearchServices, build_time_scorer, run_search
@@ -818,11 +809,8 @@ def eval_cmd(mode, pools, rerank, rerank_texts, time_boost, judges, detail, vaul
         raise click.ClickException(f"no search log at {log_path}")
     search_log = SearchLog(log_path)
 
-    async def _load():
-        await search_log.init()
-        return await search_log.judged_searches(list(judges) or None)
-
-    judged = asyncio.run(_load())
+    search_log.init()
+    judged = search_log.judged_searches(list(judges) or None)
     gone = 0
     for s in judged:
         kept = {p for p in s["relevant"] if (vault_root / p).is_file()}
@@ -895,7 +883,6 @@ def log(vault, recent, show_stats, detail, session, output_json):
       temoa log --recent 50 --json     # last 50 searches as JSON
       temoa log --session "$CLAUDE_CODE_SESSION_ID"   # this session's searches
     """
-    import asyncio
     from .config import Config
     from .search_log import SearchLog, search_log_path
 
@@ -911,14 +898,9 @@ def log(vault, recent, show_stats, detail, session, output_json):
 
     search_log = SearchLog(log_path)
 
-    async def _run():
-        await search_log.init()
-        if show_stats:
-            return await search_log.get_stats()
-        return await search_log.recent(recent, session=session)
-
     try:
-        data = asyncio.run(_run())
+        search_log.init()
+        data = search_log.get_stats() if show_stats else search_log.recent(recent, session=session)
 
         if output_json:
             click.echo(json.dumps(data, indent=2))
