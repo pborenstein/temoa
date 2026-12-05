@@ -17,7 +17,7 @@ spec.loader.exec_module(jb)
 def db(tmp_path):
     conn = sqlite3.connect(tmp_path / "log.db")
     conn.execute("""CREATE TABLE searches (id INTEGER PRIMARY KEY, query TEXT, "limit" INTEGER,
-                    result_count INTEGER, error TEXT, session TEXT, results TEXT)""")
+                    result_count INTEGER, error TEXT, session TEXT, results TEXT, caller TEXT)""")
     conn.execute("CREATE TABLE judgments (search_id INTEGER, path TEXT, verdict TEXT, judge TEXT)")
     rows = [
         (1, "already judged", 10, 5, None, "s1"),
@@ -30,7 +30,9 @@ def db(tmp_path):
         (8, "good question", 8, 5, None, "s3"),   # newer duplicate, case differs
         (9, "nothing found", 10, 0, None, "s2"),
     ]
-    conn.executemany("INSERT INTO searches VALUES (?, ?, ?, ?, ?, ?, '[]')", rows)
+    conn.executemany("INSERT INTO searches VALUES (?, ?, ?, ?, ?, ?, '[]', 'cli')", rows)
+    # a curl probe from a development session: no session id, a probe caller
+    conn.execute("INSERT INTO searches VALUES (10, 'memex', 10, 5, NULL, NULL, '[]', 'zcode-probe')")
     conn.execute("INSERT INTO judgments VALUES (1, 'a.md', 'used', 'agent')")
     conn.commit()
     return conn
