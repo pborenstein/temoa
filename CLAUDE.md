@@ -73,7 +73,6 @@ temoa/
 │   ├── time_scoring.py   # Time-aware scoring
 │   ├── search_log.py     # SQLite search log: caller, session, served_by
 │   ├── config.py         # Configuration management
-│   ├── client_cache.py   # Multi-vault LRU cache
 │   ├── rate_limiter.py   # Per-IP sliding-window rate limiter
 │   └── storage.py        # Storage directory derivation, vault validation
 ├── tests/                # Test suite
@@ -105,7 +104,7 @@ See `docs/IMPLEMENTATION.md` and `docs/CONTEXT.md` for current status.
 
 ### Test Baseline
 
-Run `uv run pytest`. Current: 340 passed, 0 failed, 0 skipped.
+Run `uv run pytest`. Current: 331 passed, 0 failed, 0 skipped.
 
 ---
 
@@ -122,20 +121,22 @@ uv run temoa server
 uv run pytest
 
 # Search
-uv run temoa search "query" --vault amoxtli --limit 10 --hybrid
+uv run temoa search "query" --limit 10 --hybrid
 
 # Reindex (incremental)
-uv run temoa reindex --vault amoxtli
+uv run temoa reindex
 
 # Full index rebuild
-uv run temoa index --vault amoxtli --force
+uv run temoa index --force
 
 # Index stats
-uv run temoa stats --vault amoxtli
+uv run temoa stats
 
-# Config / vault list
+# Config
 uv run temoa config
-uv run temoa vaults
+
+# Another folder of notes (a test corpus): indexed and searched in-process
+uv run temoa search "query" --vault ~/Obsidian/1002
 
 # launchd service
 cd launchd && ./install.sh

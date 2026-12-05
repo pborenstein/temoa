@@ -42,8 +42,8 @@ Temoa reads the first config it finds: `$TEMOA_CONFIG_PATH`, `~/.config/temoa/co
 
 | Key | Meaning |
 |:----|:--------|
-| `vault_path` | The default vault |
-| `default_model` | Embedding model for vaults that don't name one |
+| `vault_path` | The vault the server and CLI search (one per config, DEC-114) |
+| `default_model` | The vault's embedding model |
 | `server.host` | Address the server listens on; the CLI connects here (`0.0.0.0` is reached at `127.0.0.1`) |
 | `server.port` | Port, for both the server and the CLI |
 | `search.default_limit` | Results per search when `limit` isn't given to the HTTP API |
@@ -52,15 +52,13 @@ Temoa reads the first config it finds: `$TEMOA_CONFIG_PATH`, `~/.config/temoa/co
 
 | Key | Default | Meaning |
 |:----|:--------|:--------|
-| `index_path` | `<vault>/.temoa` | Where the default vault's index and search log live |
-| `vaults` | the default vault only | List of `{name, path, model, is_default}` for more vaults |
+| `index_path` | `<vault>/.temoa` | Where the vault's index and search log live |
 | `search.hybrid_enabled` | `false` | Make hybrid the default mode |
 | `search.rerank_text` | `title` | What the cross-encoder reads: `title`, or `content` (title, description, start of the note) |
 | `search.rerank_text_chars` | 1000 | Characters of note text for `rerank_text: content` |
 | `index.enable_chunking` | `false` | Chunk long notes in `temoa index`, `temoa reindex` and `POST /reindex`; flags override |
 | `search.candidate_pool` | 0 | Minimum candidates retrieved for filtering and reranking; the pool is the larger of this and 3 × `--limit` |
 | `search.time_decay` | `{enabled: true, half_life_days: 90, max_boost: 0.2}` | Recency boost |
-| `server.client_cache_size` | 3 | Vaults the server keeps loaded at once |
 | `rate_limits.search_per_hour` | 1000 | Per client address |
 | `rate_limits.reindex_per_hour` | 5 | Per client address, for `POST /reindex` |
 | `search.max_limit`, `search.timeout` | none | Shown by `temoa config`; nothing enforces them |
@@ -128,7 +126,6 @@ cahuitl's cron job runs `temoa reindex --log-format` every hour at :45 (`cron-te
 |:--------|:------|:--------|
 | `searching locally (server not running)` | Service stopped or crashed | `launchctl list \| grep temoa`; read `~/Library/Logs/temoa.error.log`; restart |
 | `searching locally (server is running different code; restart it)` | Code changed since the server started | Restart the server |
-| `searching locally (server returned 404: Vault not found ...)` | `--vault` names a vault not in the config | Add it to `vaults`, or accept the local search |
 | `searching locally (server returned 429 ...)` | Rate limit reached | Raise `rate_limits.search_per_hour` |
 | New notes missing from results | Not reindexed yet | `temoa reindex` |
 | No results with `--type`, `--tag` or `--prop` | Filter runs after retrieval, on the candidate pool only | Use `--path`, raise `--limit`, or raise `search.candidate_pool` |

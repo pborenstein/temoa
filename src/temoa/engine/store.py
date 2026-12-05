@@ -23,7 +23,7 @@ class EmbeddingStore:
         Args:
             storage_dir: Directory to store embeddings and metadata
             vault_path: Vault the index belongs to; each save records it in
-                index.json for the vault-mismatch check and /vaults
+                index.json for the vault-mismatch check
         """
         self.storage_dir = Path(storage_dir)
         self.vault_path = Path(vault_path).expanduser().resolve() if vault_path else None

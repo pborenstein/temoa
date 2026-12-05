@@ -33,7 +33,7 @@ def server_url(config) -> str:
     return f"http://{host}:{config.server_port}"
 
 
-def to_params(query: str, options: SearchOptions, vault: Optional[str],
+def to_params(query: str, options: SearchOptions,
               caller: Optional[str] = None, session: Optional[str] = None) -> dict:
     """SearchOptions -> /search query params (lists as JSON, bools as text)."""
     params = {
@@ -52,8 +52,6 @@ def to_params(query: str, options: SearchOptions, vault: Optional[str],
         value = getattr(options, name)
         if value:
             params[name] = json.dumps(value)
-    if vault:
-        params["vault"] = vault
     if caller:
         params["caller"] = caller
     if session:
@@ -81,11 +79,11 @@ def _http_get(url: str, params: dict, headers: dict):
 
 
 def search_via_server(config, query: str, options: SearchOptions,
-                      vault: Optional[str] = None, caller: Optional[str] = None,
+                      caller: Optional[str] = None,
                       session: Optional[str] = None) -> dict:
     status, body = _http_get(
         server_url(config) + "/search",
-        to_params(query, options, vault, caller, session),
+        to_params(query, options, caller, session),
         {HEADER: code_fingerprint()},
     )
     if status == 409:

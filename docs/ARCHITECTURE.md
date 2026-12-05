@@ -66,7 +66,6 @@ The side that ran the search writes one row to the search log and returns its id
 | Module | Role |
 |:-------|:-----|
 | `config.py` | Config discovery and accessors |
-| `client_cache.py` | LRU cache of `SynthesisClient`s in the server, one per vault and model |
 | `rate_limiter.py` | Per-IP sliding-window limits on `/search` and `/reindex` |
 | `exceptions.py` | `TemoaError` and subclasses |
 
@@ -104,14 +103,13 @@ Requests run on worker threads, not on the event loop. The handlers are plain `d
 
 | Shared state | Lock | Held while |
 |:-------------|:-----|:-----------|
-| `ClientCache` | one per cache | looking up, building a missing client (so a model loads once), evicting |
 | `EmbeddingStore._index` | one per store | checking stamps, reloading, clearing on save; a search keeps the arrays it got |
 | `BM25Index` | one per index | loading, swapping scores and documents together; a search takes one consistent pair |
 | Lazy embedding model | one per engine | the first load |
 | `RateLimiter` | one | each check |
-| Server `/reindex` | `SynthesisClient.reindex_lock` | the reindex; a second one for the same vault gets 409 |
+| Server `/reindex` | `SynthesisClient.reindex_lock` | the reindex; a second one gets 409 |
 
-`/reindex` keeps the cached client: the store and BM25 pick up the new files on their next search, so the model is not reloaded.
+The server builds its one `SynthesisClient` at startup (DEC-114). `/reindex` keeps it: the store and BM25 pick up the new files on their next search, so the model is not reloaded.
 
 ## Code fingerprint
 
@@ -161,13 +159,12 @@ A second table, `judgments`, records what each search was worth (`temoa judge`):
 |:---------|:-------|:--------|
 | `/search` | GET | Search results; same fields as `temoa search --json` |
 | `/health` | GET | Status, vault, model, file count, `code_fingerprint` |
-| `/reindex` | POST | Rebuilds the index in the server process; full by default, `?force=false` for incremental; 409 if one is already running for the vault |
+| `/reindex` | POST | Rebuilds the index in the server process; full by default, `?force=false` for incremental; 409 if one is already running |
 | `/stats` | GET | Index statistics |
-| `/vaults` | GET | Configured vaults |
 | `/models` | GET | Available embedding models |
 | `/config` | GET | Loaded configuration |
 
-`/search` takes the same options as the CLI as query parameters: `q`, `vault`, `limit` (1-1000), `min_score`, `hybrid`, `bm25_only`, `rerank`, `expand_query`, `time_boost`, `caller`, `session`, and the filter lists as JSON arrays (`include_types`, `exclude_types`, `include_tags`, `exclude_tags`, `include_paths`, `exclude_paths`, `include_files`, `exclude_files`, and `include_props`/`exclude_props` as `[{"prop": "author", "value": "..."}]`). `harness=true` adds a per-result score breakdown; `pipeline_debug=true` adds per-stage counts and timing.
+`/search` takes the same options as the CLI as query parameters: `q`, `limit` (1-1000), `min_score`, `hybrid`, `bm25_only`, `rerank`, `expand_query`, `time_boost`, `caller`, `session`, and the filter lists as JSON arrays (`include_types`, `exclude_types`, `include_tags`, `exclude_tags`, `include_paths`, `exclude_paths`, `include_files`, `exclude_files`, and `include_props`/`exclude_props` as `[{"prop": "author", "value": "..."}]`). `harness=true` adds a per-result score breakdown; `pipeline_debug=true` adds per-stage counts and timing.
 
 ## Storage layout
 

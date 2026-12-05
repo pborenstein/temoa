@@ -10,7 +10,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from temoa import server
-from temoa.client_cache import ClientCache
 
 
 class SlowSynthesis:
@@ -44,7 +43,7 @@ def slow_server(monkeypatch):
 
     monkeypatch.setattr(server.app.router, "lifespan_context", no_models)
     monkeypatch.setattr(server, "_get_client",
-                        lambda request, vault=None: (synthesis, Path("/vault"), "vault"))
+                        lambda request: (synthesis, Path("/vault"), "vault"))
     server.rate_limiter.reset()
     with TestClient(server.app) as c:
         yield c, synthesis
@@ -77,24 +76,25 @@ def test_health_answers_during_reindex(slow_server):
     assert reindex_status["code"] == 200
 
 
-def test_client_cache_builds_each_client_once():
-    built = []
+def test_embedding_model_loads_once():
+    """Threads asking for the lazily loaded model share one load."""
+    from temoa.engine.engine import EmbeddingEngine
 
-    def slow_client(**kwargs):
+    loads = []
+
+    def slow_load(*args, **kwargs):
         time.sleep(0.05)
-        built.append(kwargs)
+        loads.append(args)
         return object()
 
-    cache = ClientCache(max_size=2)
+    engine = EmbeddingEngine("all-MiniLM-L6-v2")
     got = []
-    with patch("temoa.client_cache.SynthesisClient", side_effect=slow_client):
-        threads = [threading.Thread(target=lambda: got.append(
-            cache.get(vault_path=Path("/v"), model="m", storage_dir=Path("/s"))))
-            for _ in range(8)]
+    with patch("temoa.engine.engine.SentenceTransformer", side_effect=slow_load):
+        threads = [threading.Thread(target=lambda: got.append(engine.model)) for _ in range(8)]
         for t in threads:
             t.start()
         for t in threads:
             t.join()
 
-    assert len(built) == 1
+    assert len(loads) == 1
     assert len(got) == 8 and all(g is got[0] for g in got)

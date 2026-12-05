@@ -3,68 +3,12 @@ import json
 import pytest
 from pathlib import Path
 from temoa.storage import (
-    derive_storage_dir,
+    detect_model,
     validate_storage_safe,
-    get_vault_metadata,
     model_storage_dir,
     resolve_vault,
 )
 from temoa.config import Config, ConfigError
-
-
-class TestDeriveStorageDir:
-    """Test storage directory derivation logic"""
-
-    def test_config_vault_uses_config_storage(self, tmp_path):
-        """When vault matches config vault, use config's storage_dir"""
-        vault = tmp_path / "my-vault"
-        vault.mkdir()
-
-        config_storage = tmp_path / "custom-storage"
-
-        result = derive_storage_dir(
-            vault_path=vault,
-            config_vault_path=vault,
-            config_storage_dir=config_storage
-        )
-
-        assert result == config_storage
-
-    def test_other_vault_derives_storage(self, tmp_path):
-        """When vault differs from config, derive as vault/.temoa/"""
-        config_vault = tmp_path / "vault1"
-        other_vault = tmp_path / "vault2"
-        config_vault.mkdir()
-        other_vault.mkdir()
-
-        config_storage = config_vault / ".temoa"
-
-        result = derive_storage_dir(
-            vault_path=other_vault,
-            config_vault_path=config_vault,
-            config_storage_dir=config_storage
-        )
-
-        assert result == other_vault / ".temoa"
-
-    def test_handles_relative_vs_absolute_paths(self, tmp_path):
-        """Path comparison works even with relative vs absolute paths"""
-        vault = tmp_path / "vault"
-        vault.mkdir()
-
-        config_storage = tmp_path / "storage"
-
-        # Use relative path for one, absolute for other
-        relative_vault = Path("../temoa") / vault.name
-
-        # Should still match when resolved
-        result = derive_storage_dir(
-            vault_path=vault,
-            config_vault_path=vault,  # Same vault, different representation
-            config_storage_dir=config_storage
-        )
-
-        assert result == config_storage
 
 
 class TestValidateStorageSafe:
@@ -190,71 +134,6 @@ class TestValidateStorageSafe:
         validate_storage_safe(storage, vault, "index", force=False, model="all-mpnet-base-v2")
 
 
-class TestGetVaultMetadata:
-    """Test vault metadata retrieval"""
-
-    def test_returns_metadata_when_present(self, tmp_path):
-        """Returns vault metadata from index"""
-        storage = tmp_path / "storage"
-        storage.mkdir()
-
-        model_dir = storage / "all-mpnet-base-v2"
-        model_dir.mkdir(parents=True)
-        index_file = model_dir / "index.json"
-        # Synthesis uses 'created_at', not 'indexed_at'
-        index_file.write_text(json.dumps({
-            "vault_path": "/Users/test/vault",
-            "vault_name": "vault",
-            "created_at": "2025-11-26T12:00:00"
-        }))
-
-        metadata = get_vault_metadata(storage, "all-mpnet-base-v2")
-
-        assert metadata is not None
-        assert metadata["vault_path"] == Path("/Users/test/vault")
-        assert metadata["vault_name"] == "vault"
-        assert metadata["indexed_at"] == "2025-11-26T12:00:00"
-
-    def test_returns_none_when_no_index(self, tmp_path):
-        """Returns None when index.json doesn't exist"""
-        storage = tmp_path / "storage"
-        storage.mkdir()
-
-        metadata = get_vault_metadata(storage, "all-mpnet-base-v2")
-
-        assert metadata is None
-
-    def test_returns_none_when_no_metadata(self, tmp_path):
-        """Returns None for old index without vault metadata"""
-        storage = tmp_path / "storage"
-        storage.mkdir()
-
-        model_dir = storage / "all-mpnet-base-v2"
-        model_dir.mkdir(parents=True)
-        index_file = model_dir / "index.json"
-        index_file.write_text(json.dumps({
-            "model_name": "all-mpnet-base-v2"
-        }))
-
-        metadata = get_vault_metadata(storage, "all-mpnet-base-v2")
-
-        assert metadata is None
-
-    def test_handles_corrupted_index(self, tmp_path):
-        """Returns None for corrupted index.json"""
-        storage = tmp_path / "storage"
-        storage.mkdir()
-
-        model_dir = storage / "all-mpnet-base-v2"
-        model_dir.mkdir(parents=True)
-        index_file = model_dir / "index.json"
-        index_file.write_text("{ invalid json }")
-
-        metadata = get_vault_metadata(storage, "all-mpnet-base-v2")
-
-        assert metadata is None
-
-
 class TestModelStorageDir:
     """The fallback default model lives in storage_dir; others in a subdirectory"""
 
@@ -263,10 +142,6 @@ class TestModelStorageDir:
 
     def test_other_model_in_subdir(self, tmp_path):
         assert model_storage_dir(tmp_path, "all-mpnet-base-v2") == tmp_path / "all-mpnet-base-v2"
-
-    def test_metadata_found_for_fallback_default_model(self, tmp_path):
-        (tmp_path / "index.json").write_text(json.dumps({"vault_path": "/v", "vault_name": "v"}))
-        assert get_vault_metadata(tmp_path, "all-MiniLM-L6-v2") is not None
 
     def test_mismatch_detected_for_fallback_default_model(self, tmp_path):
         (tmp_path / "index.json").write_text(json.dumps({"vault_path": str(tmp_path / "other")}))
@@ -277,61 +152,60 @@ class TestModelStorageDir:
 
 
 @pytest.fixture
-def two_vault_config(tmp_path):
+def config(tmp_path):
     main = tmp_path / "main"
-    other = tmp_path / "other"
     main.mkdir()
-    other.mkdir()
     config_file = tmp_path / "config.json"
     config_file.write_text(json.dumps({
         "vault_path": str(main),
         "index_path": str(tmp_path / "idx"),
         "default_model": "all-mpnet-base-v2",
-        "vaults": [
-            {"name": "Main", "path": str(main), "is_default": True},
-            {"name": "Other", "path": str(other), "model": "all-MiniLM-L6-v2"},
-        ],
+        "vaults": [{"name": "legacy", "path": str(main)}],  # ignored since DEC-114
         "server": {"host": "0.0.0.0", "port": 8080},
         "search": {"default_limit": 10, "max_limit": 50, "timeout": 10},
     }))
-    return Config(config_file), tmp_path
+    return Config(config_file)
+
+
+class TestDetectModel:
+    def test_prefers_fallback_when_indexed(self, tmp_path):
+        (tmp_path / "all-mpnet-base-v2").mkdir()
+        (tmp_path / "all-mpnet-base-v2" / "index.json").write_text("{}")
+        (tmp_path / "index.json").write_text("{}")
+        assert detect_model(tmp_path, "all-mpnet-base-v2") == "all-mpnet-base-v2"
+
+    def test_the_only_indexed_model(self, tmp_path):
+        (tmp_path / "index.json").write_text("{}")  # all-MiniLM-L6-v2 lives in the base dir
+        assert detect_model(tmp_path, "all-mpnet-base-v2") == "all-MiniLM-L6-v2"
+
+    def test_no_index_uses_fallback(self, tmp_path):
+        assert detect_model(tmp_path, "all-mpnet-base-v2") == "all-mpnet-base-v2"
 
 
 class TestResolveVault:
-    """--vault by configured name, by path, or the default"""
+    """The configured vault, or any folder given with --vault"""
 
-    def test_default_vault(self, two_vault_config):
-        config, tmp = two_vault_config
+    def test_configured_vault(self, config, tmp_path):
         t = resolve_vault(config)
-        assert t.name == "Main"
-        assert t.path == (tmp / "main").resolve()
+        assert t.is_configured
+        assert t.name == "main"
+        assert t.path == (tmp_path / "main").resolve()
         assert t.storage_dir == config.storage_dir
         assert t.model == "all-mpnet-base-v2"
 
-    def test_by_name_uses_vault_model(self, two_vault_config):
-        config, tmp = two_vault_config
-        t = resolve_vault(config, "other")
-        assert t.name == "Other"
-        assert t.path == (tmp / "other").resolve()
-        assert t.storage_dir == (tmp / "other").resolve() / ".temoa"
-        assert t.model == "all-MiniLM-L6-v2"
+    def test_configured_vault_by_path(self, config, tmp_path):
+        assert resolve_vault(config, str(tmp_path / "main")).is_configured
 
-    def test_by_path_finds_configured_vault(self, two_vault_config):
-        config, tmp = two_vault_config
-        t = resolve_vault(config, str(tmp / "other"))
-        assert t.name == "Other"
-        assert t.model == "all-MiniLM-L6-v2"
+    def test_other_folder(self, config, tmp_path):
+        corpus = tmp_path / "corpus"
+        (corpus / ".temoa").mkdir(parents=True)
+        (corpus / ".temoa" / "index.json").write_text("{}")
+        t = resolve_vault(config, str(corpus))
+        assert not t.is_configured
+        assert t.name == "corpus"
+        assert t.storage_dir == corpus.resolve() / ".temoa"
+        assert t.model == "all-MiniLM-L6-v2"  # what its index was built with
 
-    def test_unconfigured_path(self, two_vault_config):
-        config, tmp = two_vault_config
-        loose = tmp / "loose"
-        loose.mkdir()
-        t = resolve_vault(config, str(loose))
-        assert t.config is None
-        assert t.name == str(loose.resolve())
-        assert t.model == "all-mpnet-base-v2"
-
-    def test_unknown_name_raises(self, two_vault_config):
-        config, _ = two_vault_config
-        with pytest.raises(ConfigError, match="no vault named or at"):
-            resolve_vault(config, "nope")
+    def test_not_a_directory(self, config, tmp_path):
+        with pytest.raises(ConfigError, match="not a directory"):
+            resolve_vault(config, str(tmp_path / "nope"))

@@ -10,7 +10,6 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from .__version__ import __version__
-from .client_cache import ClientCache
 from .config import Config, ConfigError
 from .query_expansion import QueryExpander
 from .rate_limiter import RateLimiter
@@ -18,7 +17,6 @@ from .reranker import CrossEncoderReranker
 from .fingerprint import HEADER as FINGERPRINT_HEADER, code_fingerprint
 from .search_core import SearchOptions, SearchServices, build_time_scorer, run_search
 from .search_log import SearchLog, search_log_path
-from .storage import derive_storage_dir, get_vault_metadata
 from .synthesis import SynthesisClient, SynthesisError
 
 logger = logging.getLogger(__name__)
@@ -79,23 +77,15 @@ async def lifespan(app: FastAPI):
         config = Config()
         logger.info("  ✓ Configuration loaded")
 
-        cache_size = config._config.get("server", {}).get("client_cache_size", 3)
-        client_cache = ClientCache(max_size=cache_size)
-        logger.info(f"  ✓ Client cache initialized (max_size={cache_size})")
-
-        # Pre-warm default vault
-        logger.info("  ⏳ Pre-warming default vault (may take 10-20s)...")
-        default_vault = config.get_default_vault()
-        default_vault_path = Path(default_vault["path"]).expanduser().resolve()
-        default_storage_dir = derive_storage_dir(
-            default_vault_path, config.vault_path, config.storage_dir
+        # One vault per server (DEC-114): its client, and the model in it,
+        # load once here
+        logger.info("  ⏳ Loading the vault's embedding model (may take 10-20s)...")
+        synthesis = SynthesisClient(
+            vault_path=config.vault_path,
+            model=config.default_model,
+            storage_dir=config.storage_dir,
         )
-        client_cache.get(
-            vault_path=default_vault_path,
-            model=default_vault.get("model") or config.default_model,
-            storage_dir=default_storage_dir,
-        )
-        logger.info("  ✓ Default vault client ready")
+        logger.info("  ✓ Vault client ready")
 
         logger.info("  ⏳ Loading cross-encoder model (may take 2-3s)...")
         reranker = CrossEncoderReranker()
@@ -108,12 +98,12 @@ async def lifespan(app: FastAPI):
         logger.info(f"  ✓ Code fingerprint {code_fingerprint()}")
         logger.info("  ✓ Time-aware scorer initialized")
 
-        search_log = SearchLog(search_log_path(default_storage_dir))
+        search_log = SearchLog(search_log_path(config.storage_dir))
         await search_log.init()
         logger.info("  ✓ Search log initialized")
 
         app.state.config = config
-        app.state.client_cache = client_cache
+        app.state.synthesis = synthesis
         app.state.reranker = reranker
         app.state.query_expander = query_expander
         app.state.time_scorer = time_scorer
@@ -122,7 +112,7 @@ async def lifespan(app: FastAPI):
         logger.info("=" * 60)
         logger.info("Temoa server ready")
         logger.info(f"  Vault:  {config.vault_path}")
-        logger.info(f"  Model:  {default_vault.get('model') or config.default_model}")
+        logger.info(f"  Model:  {config.default_model}")
         logger.info(f"  Server: http://{config.server_host}:{config.server_port}")
         logger.info("=" * 60)
 
@@ -150,28 +140,12 @@ app = FastAPI(
 )
 
 # --------------------------------------------------------------------------- #
-# Vault helper
+# The vault
 # --------------------------------------------------------------------------- #
 
-def _get_client(request: Request, vault: Optional[str] = None) -> tuple[SynthesisClient, Path, str]:
+def _get_client(request: Request) -> tuple[SynthesisClient, Path, str]:
     config: Config = request.app.state.config
-    client_cache: ClientCache = request.app.state.client_cache
-
-    vault_config = config.find_vault(vault) if vault else config.get_default_vault()
-    if vault and vault_config is None:
-        raise HTTPException(status_code=404, detail=f"Vault not found: {vault!r}")
-
-    vault_path = Path(vault_config["path"]).expanduser().resolve()
-    vault_name = vault_config["name"]
-    vault_model = vault_config.get("model") or config.default_model
-    storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
-
-    client = client_cache.get(
-        vault_path=vault_path,
-        model=vault_model,
-        storage_dir=storage_dir,
-    )
-    return client, vault_path, vault_name
+    return request.app.state.synthesis, config.vault_path, config.vault_name
 
 
 # --------------------------------------------------------------------------- #
@@ -183,10 +157,10 @@ def _get_client(request: Request, vault: Optional[str] = None) -> tuple[Synthesi
 # /search stays async for the search log and hands its blocking part to a thread.
 
 @app.get("/health")
-def health(request: Request, vault: Optional[str] = None):
+def health(request: Request):
     config: Config = request.app.state.config
     try:
-        synthesis, vault_path, vault_name = _get_client(request, vault)
+        synthesis, vault_path, vault_name = _get_client(request)
         stats = synthesis.get_stats()
         return JSONResponse(content={
             "status": "healthy",
@@ -206,45 +180,13 @@ def health(request: Request, vault: Optional[str] = None):
         })
 
 
-@app.get("/vaults")
-def list_vaults(request: Request):
-    config: Config = request.app.state.config
-    vaults = []
-    for vc in config.get_all_vaults():
-        vault_path = Path(vc["path"]).expanduser().resolve()
-        storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
-        metadata = get_vault_metadata(storage_dir, vc.get("model") or config.default_model)
-        vaults.append({
-            "name": vc["name"],
-            "path": str(vault_path),
-            "is_default": vc.get("is_default", False),
-            "indexed": metadata is not None,
-            "file_count": metadata.get("file_count", 0) if metadata else 0,
-        })
-    return JSONResponse(content={
-        "vaults": vaults,
-        "default_vault": config.get_default_vault()["name"],
-    })
-
-
 @app.get("/config")
 def get_config(request: Request):
     config: Config = request.app.state.config
-    vaults_config = {}
-    for vc in config.get_all_vaults():
-        vaults_config[vc["name"]] = {
-            "name": vc["name"],
-            "path": vc["path"],
-            "enable_chunking": vc.get("enable_chunking", False),
-            "chunk_size": vc.get("chunk_size", 2000),
-            "chunk_overlap": vc.get("chunk_overlap", 400),
-            "chunk_threshold": vc.get("chunk_threshold", 4000),
-            "is_default": vc.get("is_default", False),
-        }
     return JSONResponse(content={
-        "vaults": vaults_config,
-        "default_vault": config.get_default_vault()["name"],
-        "default_model": config.default_model,
+        "vault": {"name": config.vault_name, "path": str(config.vault_path)},
+        "model": config.default_model,
+        "enable_chunking": bool(config._config.get("index", {}).get("enable_chunking", False)),
         "hybrid_enabled": config.hybrid_search_enabled,
         "version": __version__,
     })
@@ -260,9 +202,9 @@ def list_models(request: Request):
 
 
 @app.get("/stats")
-def stats(request: Request, vault: Optional[str] = None):
+def stats(request: Request):
     try:
-        synthesis, vault_path, vault_name = _get_client(request, vault)
+        synthesis, vault_path, vault_name = _get_client(request)
         data = synthesis.get_stats()
         data["vault"] = {"name": vault_name, "path": str(vault_path)}
         return JSONResponse(content=sanitize_unicode(data))
@@ -273,7 +215,6 @@ def stats(request: Request, vault: Optional[str] = None):
 @app.post("/reindex")
 def reindex(
     request: Request,
-    vault: Optional[str] = Query(default=None),
     force: bool = Query(default=True),
     enable_chunking: Optional[bool] = Query(default=None, description="Default: index.enable_chunking in config"),
     chunk_size: int = Query(default=2000),
@@ -286,9 +227,7 @@ def reindex(
         enable_chunking = bool(config._config.get("index", {}).get("enable_chunking", False))
 
     try:
-        synthesis, vault_path, vault_name = _get_client(request, vault)
-    except HTTPException:
-        raise
+        synthesis, vault_path, vault_name = _get_client(request)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -324,7 +263,6 @@ def reindex(
 async def search(
     request: Request,
     q: str = Query(..., min_length=1, description="Search query"),
-    vault: Optional[str] = Query(default=None),
     limit: Optional[int] = Query(default=None, ge=1, le=1000),
     min_score: float = Query(default=0.3, ge=0.0, le=1.0),
     include_types: Optional[str] = Query(default=None, description='JSON array: ["gleaning","article"]'),
@@ -371,12 +309,7 @@ async def search(
         except (json.JSONDecodeError, ValueError):
             return []
 
-    try:
-        synthesis, vault_path, vault_name = await run_in_threadpool(_get_client, request, vault)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    synthesis, vault_path, vault_name = _get_client(request)
 
     options = SearchOptions(
         limit=limit or config.search_default_limit,

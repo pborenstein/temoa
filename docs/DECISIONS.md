@@ -747,7 +747,7 @@ Strip temoa to a pure search engine:
 
 ## DEC-114: One Vault per Server; the CLI Takes Any Folder (2026-12-04)
 
-**Status**: Accepted, not yet built
+**Status**: Accepted. Built 2026-12-04; a `vaults` key left in a config is ignored
 
 **Context**:
 - Multi-vault (a `vaults` list, name lookup, per-vault model and storage, an LRU client cache, `/vaults`, `?vault=`) served the web UI's vault switcher, removed in v2.0
@@ -756,7 +756,8 @@ Strip temoa to a pure search engine:
 
 **Decision**:
 1. The server serves the configured vault only: no `vaults` list, no client cache, no `/vaults`, no `?vault=`
-2. `--vault PATH` stays on the local CLI commands, so any folder can be indexed into `<folder>/.temoa/` and searched in-process (corpus experiments such as 1002)
+2. `--vault PATH` stays on the local CLI commands, so any folder can be indexed into `<folder>/.temoa/` and searched in-process (corpus experiments such as 1002). Its model is the one its index was built with (`storage.detect_model()`), else `default_model`
+3. Removed: `client_cache.py`, `temoa vaults`, `/vaults`, `?vault=`, `Config.get_all_vaults/get_default_vault/find_vault`, `derive_storage_dir`, `get_vault_metadata`. `/config` reports the one vault
 
 **Alternatives considered**:
 - Keep multi-vault: rejected. No user, and it is where the defects were

@@ -718,22 +718,17 @@ def _write_config(tmp_path, **extra):
     return vault_path, config_path
 
 
-def test_vaults_lists_configured_vaults(tmp_path, monkeypatch):
-    vault_path, config_path = _write_config(tmp_path, vaults=[
-        {"name": "main", "path": "~/Obsidian/main", "is_default": True},
-        {"name": "books", "path": "~/Obsidian/books", "model": "all-mpnet-base-v2"},
-    ])
-    monkeypatch.setenv("TEMOA_CONFIG_PATH", str(config_path))
-    result = CliRunner().invoke(main, ["vaults"])
-    assert result.exit_code == 0, result.output
-    assert "main: ~/Obsidian/main (model: all-MiniLM-L6-v2) (default)" in result.output
-    assert "books: ~/Obsidian/books (model: all-mpnet-base-v2)" in result.output
-    assert "books: ~/Obsidian/books (model: all-mpnet-base-v2) (default)" not in result.output
-
-
-def test_vaults_without_vaults_array_uses_vault_path(tmp_path, monkeypatch):
+def test_vaults_command_is_gone(tmp_path, monkeypatch):
+    """One vault per config (DEC-114)."""
     vault_path, config_path = _write_config(tmp_path)
     monkeypatch.setenv("TEMOA_CONFIG_PATH", str(config_path))
     result = CliRunner().invoke(main, ["vaults"])
-    assert result.exit_code == 0, result.output
-    assert f"vault: {vault_path} (model: all-MiniLM-L6-v2) (default)" in result.output
+    assert result.exit_code != 0
+
+
+def test_vault_option_rejects_missing_folder(tmp_path, monkeypatch):
+    vault_path, config_path = _write_config(tmp_path)
+    monkeypatch.setenv("TEMOA_CONFIG_PATH", str(config_path))
+    result = CliRunner().invoke(main, ["stats", "--vault", str(tmp_path / "nope")])
+    assert result.exit_code == 2
+    assert "does not exist" in result.output

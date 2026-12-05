@@ -105,9 +105,7 @@ def prepare(args, config, log_path):
     if not searches:
         print("No new searches to judge.")
         return
-    vc = config.get_default_vault()
-    client = SynthesisClient(vault_path=config.vault_path,
-                             model=(vc or {}).get("model") or config.default_model,
+    client = SynthesisClient(vault_path=config.vault_path, model=config.default_model,
                              storage_dir=config.storage_dir)
     services = SearchServices(time_scorer=build_time_scorer(config))
 
@@ -118,7 +116,7 @@ def prepare(args, config, log_path):
             opts = SearchOptions(limit=DEPTH, hybrid=mode == "hybrid", rerank=True,
                                  time_boost=True, rerank_text=rerank_text)
             out = run_search(client, s["query"], opts, config=config, vault_path=config.vault_path,
-                             vault_name=(vc or {}).get("name"), services=services)
+                             vault_name=config.vault_name, services=services)
             pooled += [r.get("relative_path") for r in out.results]
         graded = {r[0] for r in db.execute("SELECT path FROM judgments WHERE search_id = ?", (s["search_id"],))}
         paths = [p for p in dict.fromkeys(pooled) if p and p not in graded and (vault / p).is_file()]

@@ -115,7 +115,7 @@ def _split_repeated(values):
 
 
 def _resolve_vault(config, vault):
-    """--vault (a configured name or a path; None for the default) as a VaultTarget."""
+    """--vault (a folder; None for the configured vault) as a VaultTarget."""
     from .exceptions import ConfigError
     from .storage import resolve_vault
     try:
@@ -146,7 +146,7 @@ def _resolve_vault(config, vault):
 @click.option('--json', 'output_json', is_flag=True, help='Output as JSON')
 @click.option('--local', is_flag=True, help='Search in this process; skip the warm server (also TEMOA_NO_SERVER=1)')
 @click.option('--session', default=None, help='Session id for the search log (default: TEMOA_SESSION, then CLAUDE_CODE_SESSION_ID)')
-@click.option('--vault', default=None, help='Vault name or path (default: from config)')
+@click.option('--vault', default=None, type=click.Path(exists=True, file_okay=False), help='Another folder of notes (default: the configured vault)')
 def search(query, limit, min_score, include_types, exclude_types, include_paths, exclude_paths,
            include_files, exclude_files, include_tags, exclude_tags, include_props, exclude_props, hybrid, rerank, expand_query, time_boost, bm25_only, output_json, local, session, vault):
     """Search the vault by meaning.
@@ -205,12 +205,11 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
             exclude_props=exclude_props,
         )
         # Warm server first (DEC-105); it logs the searches it answers.
-        # It knows only configured vaults, so a bare path searches here.
+        # It serves only the configured vault (DEC-114); another folder searches here.
         result_data = None
-        if not local and not server_disabled() and target.config is not None:
+        if not local and not server_disabled() and target.is_configured:
             try:
                 result_data = search_via_server(config, query, options,
-                                                vault=target.name if vault else None,
                                                 caller=caller, session=session)
             except ServerUnavailable as e:
                 click.echo(f"temoa: searching locally ({e})", err=True)
@@ -294,7 +293,7 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
 
 @main.command()
 @click.option('--json', 'output_json', is_flag=True, help='Output as JSON')
-@click.option('--vault', default=None, help='Vault name or path (default: from config)')
+@click.option('--vault', default=None, type=click.Path(exists=True, file_okay=False), help='Another folder of notes (default: the configured vault)')
 def stats(output_json, vault):
     """Show index statistics."""
     from .config import Config
@@ -354,7 +353,7 @@ def stats(output_json, vault):
 
 
 @main.command()
-@click.option('--vault', default=None, help='Vault name or path (default: from config)')
+@click.option('--vault', default=None, type=click.Path(exists=True, file_okay=False), help='Another folder of notes (default: the configured vault)')
 @click.option('--force', is_flag=True, help='Force overwrite if storage mismatch (DANGER)')
 @click.option('--model', '-m', default=None, help='Embedding model to use (default: from config)')
 @click.option('--enable-chunking/--no-chunking', default=None, help='Chunk large files (default: index.enable_chunking in config, else off)')
@@ -418,7 +417,7 @@ def index(vault, force, model, enable_chunking, chunk_size, chunk_overlap, chunk
 
 
 @main.command()
-@click.option('--vault', default=None, help='Vault name or path (default: from config)')
+@click.option('--vault', default=None, type=click.Path(exists=True, file_okay=False), help='Another folder of notes (default: the configured vault)')
 @click.option('--force', is_flag=True, help='Force overwrite if storage mismatch (DANGER)')
 @click.option('--model', '-m', default=None, help='Embedding model to use (default: from config)')
 @click.option('--enable-chunking/--no-chunking', default=None, help='Chunk large files (default: index.enable_chunking in config, else off)')
@@ -538,30 +537,6 @@ def config():
 
     except Exception as e:
         click.echo(f"Error loading config: {e}", err=True)
-        sys.exit(1)
-
-
-@main.command()
-def vaults():
-    """List configured vaults and their models."""
-    from .config import Config
-
-    try:
-        cfg = Config()
-        vault_list = cfg.get_all_vaults()
-        default_name = cfg.get_default_vault().get('name')
-
-        click.echo("\nConfigured vaults:\n")
-        for v in vault_list:
-            name = v.get('name', 'unnamed')
-            path = v.get('path', 'unknown')
-            model = v.get('model', cfg.default_model)
-            marker = " (default)" if name == default_name else ""
-            click.echo(f"  {click.style(name, fg='green')}: {path} (model: {model}){marker}")
-        click.echo()
-
-    except Exception as e:
-        click.echo(f"Error: {e}", err=True)
         sys.exit(1)
 
 
@@ -709,7 +684,7 @@ def review_record(dry_run):
               help="How the --missed paths were found (default: grep)")
 @click.option("--judge", "judge_name", default="agent", help="Who is judging (default: agent; use philip for human judgments)")
 @click.option("--session", default=None, help="Session id (default: TEMOA_SESSION, then CLAUDE_CODE_SESSION_ID)")
-@click.option("--vault", default=None, help="Vault name or path (default: from config)")
+@click.option("--vault", default=None, type=click.Path(exists=True, file_okay=False), help="Another folder of notes (default: the configured vault)")
 @click.option("--json", "output_json", is_flag=True, help="Output as JSON")
 def judge(search_id, used, irrelevant, missed, found_by, judge_name, session, vault, output_json):
     """Record which results of a search helped.
@@ -810,7 +785,7 @@ def judge(search_id, used, irrelevant, missed, found_by, judge_name, session, va
 @click.option("--time-boost/--no-time-boost", "time_boost", default=True, help="Recency boost (default: on)")
 @click.option("--judge", "judges", multiple=True, help="Use only this judge's verdicts (agent, harvest, philip, claude); repeatable")
 @click.option("--detail", is_flag=True, help="Show the rank of every relevant path, per search")
-@click.option("--vault", default=None, help="Vault name or path (default: from config)")
+@click.option("--vault", default=None, type=click.Path(exists=True, file_okay=False), help="Another folder of notes (default: the configured vault)")
 @click.option("--json", "output_json", is_flag=True, help="Output as JSON")
 def eval_cmd(mode, pools, rerank, rerank_texts, time_boost, judges, detail, vault, output_json):
     """Replay judged searches and score how Temoa ranks the relevant notes.
@@ -903,7 +878,7 @@ def eval_cmd(mode, pools, rerank, rerank_texts, time_boost, judges, detail, vaul
 
 
 @main.command("log")
-@click.option("--vault", default=None, help="Vault name or path (default: from config)")
+@click.option("--vault", default=None, type=click.Path(exists=True, file_okay=False), help="Another folder of notes (default: the configured vault)")
 @click.option("--recent", "-n", default=20, type=int, help="Show N most recent searches (default: 20)")
 @click.option("--stats", "show_stats", is_flag=True, help="Show aggregate stats instead of recent searches")
 @click.option("--detail", is_flag=True, help="Show ranked result paths for each search")

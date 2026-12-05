@@ -16,9 +16,8 @@
 | `temoa server` | Run the warm server (normally launchd runs it) |
 | `temoa stats` | Show index statistics |
 | `temoa config` | Show the loaded configuration |
-| `temoa vaults` | List configured vaults and their models |
 
-Every command that reads a vault, except `temoa review`, takes `--vault`: a configured vault's name (`--vault amoxtli`) or a path. Without it, the default vault from the config is used. A configured vault uses its own `model`; a path that matches no configured vault uses `default_model`, keeps its index in `<vault>/.temoa/`, and is searched in-process (the server knows only configured vaults).
+Every command works on the vault in the config (`vault_path`). Every command that reads a vault, except `temoa review`, also takes `--vault FOLDER` to work on another folder of notes, such as a test corpus. That folder keeps its index in `<folder>/.temoa/`, uses the model its index was built with (`default_model` when it has none yet), and is searched in-process: the server serves only the configured vault (DEC-114).
 
 ## temoa search
 
@@ -72,7 +71,7 @@ Daily notes are included unless excluded with `--exclude-type daily` or `--exclu
 | `--json` | Print the full response as JSON (see below) |
 | `--local` | Search in this process; do not contact the server |
 | `--session ID` | Session id to record in the search log |
-| `--vault NAME\|PATH` | Search another vault, by configured name or path |
+| `--vault FOLDER` | Search another folder of notes, in-process |
 
 Text output starts with a header line that names the query, the mode and the search id, and a line with the `temoa judge` command for this search, then lists each result's title, vault-relative path, score, description and tags. The judge line is there because agents run `temoa search` directly, without the skill that asks for judgments:
 

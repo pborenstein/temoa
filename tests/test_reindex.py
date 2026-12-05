@@ -279,11 +279,10 @@ def test_full_rebuild_keeps_existing_index_until_save(chunked_vault, monkeypatch
 
 
 def test_save_records_vault_path(tmp_path):
-    """Each save writes the vault into index.json, so get_vault_metadata finds it."""
+    """Each save writes the vault into index.json for the vault-mismatch check."""
     import json as _json
     import numpy as np
     from temoa.engine.store import EmbeddingStore
-    from temoa.storage import get_vault_metadata
 
     vault = tmp_path / "vault"
     vault.mkdir()
@@ -295,5 +294,4 @@ def test_save_records_vault_path(tmp_path):
 
     index = _json.loads((storage / "index.json").read_text())
     assert index["vault_path"] == str(vault.resolve())
-    meta = get_vault_metadata(storage, "all-MiniLM-L6-v2")
-    assert meta is not None and meta["file_count"] == 1
+    assert index["vault_name"] == "vault"
