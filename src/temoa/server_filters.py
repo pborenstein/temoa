@@ -1,4 +1,4 @@
-"""Post-retrieval and pre-retrieval filter functions for search."""
+"""Query filters: run on index metadata before retrieval, and on results after."""
 import logging
 from pathlib import Path
 from typing import Optional
@@ -95,24 +95,30 @@ def filter_by_type(results, include_types=None, exclude_types=None):
     return filtered, len(results) - len(filtered)
 
 
-def build_file_filter(vault_path: Path, include_paths: list, include_files: list) -> Optional[list[str]]:
-    """Pre-filter vault files by path/filename before semantic search.
+FILTER_FIELDS = ("include_types", "exclude_types", "include_props", "exclude_props",
+                 "include_tags", "exclude_tags", "include_paths", "exclude_paths",
+                 "include_files", "exclude_files")
 
-    Only handles the simple path/file include case — the common fast-path.
-    Property/tag pre-filtering requires reading every file and is left to
-    post-retrieval filters.
+
+def has_filters(options) -> bool:
+    return any(getattr(options, f, None) for f in FILTER_FIELDS)
+
+
+def prefilter_paths(metadata: list[dict], options) -> list[str]:
+    """Vault-relative paths of the indexed notes that pass every query filter.
+
+    Runs the same filter functions as the post-retrieval stage, over the
+    index metadata (one entry per note; a note's chunks share its
+    frontmatter), so retrieval only scores notes that can be returned.
     """
-    if not include_paths and not include_files:
-        return None
-
-    matched = []
-    for f in vault_path.rglob("*.md"):
-        rel = str(f.relative_to(vault_path))
-        if include_paths and not any(p in rel for p in include_paths):
-            continue
-        if include_files and not any(p in f.name for p in include_files):
-            continue
-        matched.append(rel)
-
-    logger.info(f"File filter: {len(matched)} files matched")
-    return matched
+    notes: dict[str, dict] = {}
+    for m in metadata:
+        notes.setdefault(m.get("relative_path"), m)
+    results = list(notes.values())
+    results, _ = filter_by_type(results, options.include_types, options.exclude_types)
+    results, _ = filter_by_properties(results, options.include_props, options.exclude_props)
+    results, _ = filter_by_tags(results, options.include_tags, options.exclude_tags)
+    results, _ = filter_by_paths(results, options.include_paths, options.exclude_paths)
+    results, _ = filter_by_files(results, options.include_files, options.exclude_files)
+    logger.info(f"Pre-filter: {len(results)} of {len(notes)} notes pass")
+    return [r["relative_path"] for r in results]

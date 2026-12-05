@@ -41,24 +41,24 @@ temoa search "query" [OPTIONS]
 |:-------|:-------|
 | (none) | Semantic search, unless the config sets `search.hybrid_enabled` |
 | `--hybrid` | Semantic and BM25 keyword results merged by reciprocal rank fusion. Better for names and exact terms |
-| `--bm25-only` | Keyword search only. Applies `--path` and `--file`, and skips every other filter, reranking and time boost |
+| `--bm25-only` | Keyword search only. Applies the query filters, and skips `min_score`, the status filter, reranking and time boost |
 
 ### Filters
 
-Filters that run before retrieval narrow the set of files searched, so a small folder still returns a full page of results. Filters that run after retrieval work on the candidate pool, 3 × `--limit` (raised to `search.candidate_pool` if that is set higher), so a type, tag or property that is rare in the vault can come back with fewer results than asked for, or none. Narrow with `--path`, or raise `--limit`.
+Every option below runs before retrieval, on the index metadata, so only notes that pass are searched and a rare type or tag still fills the page (DEC-116). A narrow filter can still come back short: `--min-score` (0.3 by default) drops weak matches afterwards. Lower it with `--min-score 0` when a filtered search returns nothing.
 
 | Option | Runs | Keeps or drops |
 |:-------|:-----|:---------------|
-| `-p`, `--path TEXT` | Before | Keeps files whose vault-relative path contains TEXT |
-| `--file TEXT` | Before | Keeps files whose name contains TEXT |
-| `--exclude-path TEXT` | After | Drops results whose vault-relative path contains TEXT |
-| `--exclude-file TEXT` | After | Drops results whose file name contains TEXT |
-| `-t`, `--type T1,T2` | After | Keeps results whose frontmatter `type` is one of these |
-| `-x`, `--exclude-type T1,T2` | After | Drops results with any of these types |
-| `--tag TAG` | After | Keeps results with any of these frontmatter tags |
-| `--exclude-tag TAG` | After | Drops results with any of these tags |
-| `--prop KEY=VALUE` | After | Keeps results whose frontmatter KEY equals VALUE |
-| `--exclude-prop KEY=VALUE` | After | Drops results whose KEY equals VALUE |
+| `-p`, `--path TEXT` | Before | Keeps notes whose vault-relative path contains TEXT |
+| `--file TEXT` | Before | Keeps notes whose name contains TEXT |
+| `--exclude-path TEXT` | Before | Drops notes whose vault-relative path contains TEXT |
+| `--exclude-file TEXT` | Before | Drops notes whose file name contains TEXT |
+| `-t`, `--type T1,T2` | Before | Keeps notes whose frontmatter `type` is one of these |
+| `-x`, `--exclude-type T1,T2` | Before | Drops notes with any of these types |
+| `--tag TAG` | Before | Keeps notes with any of these frontmatter tags |
+| `--exclude-tag TAG` | Before | Drops notes with any of these tags |
+| `--prop KEY=VALUE` | Before | Keeps notes whose frontmatter KEY equals VALUE |
+| `--exclude-prop KEY=VALUE` | Before | Drops notes whose KEY equals VALUE |
 
 Path, file, tag and prop options repeat; `--type`, `--exclude-type`, `--tag` and `--exclude-tag` also accept comma-separated lists. Repeated include options keep a result that matches any of them. Tag matching ignores case and a leading `#`. Property matching ignores case, and a list property such as `author` matches if any item equals VALUE.
 

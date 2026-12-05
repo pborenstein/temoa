@@ -434,7 +434,8 @@ class SynthesisClient:
     def bm25_search(
         self,
         query: str,
-        limit: Optional[int] = None
+        limit: Optional[int] = None,
+        file_filter: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
         Perform BM25 keyword search only (for debugging).
@@ -460,7 +461,7 @@ class SynthesisClient:
             if self.bm25_index.bm25 is None:
                 self.bm25_index.load()
 
-            bm25_results = self.bm25_index.search(query, limit=limit)
+            bm25_results = self.bm25_index.search(query, limit=limit, file_filter=file_filter)
 
             # Enhance with Obsidian URIs
             for result in bm25_results:

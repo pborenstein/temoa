@@ -225,35 +225,29 @@ class EmbeddingPipeline:
             logger.error("No embeddings found. Run process_vault() first.")
             return []
 
-        # NEW: Apply file filter if provided
-        if file_filter is not None:
-            # Convert file_filter to set for O(1) lookup
-            allowed_paths = set(file_filter)
-
-            # Filter embeddings and metadata
-            filtered_indices = [
-                i for i, meta in enumerate(metadata)
-                if meta.get('relative_path') in allowed_paths
-            ]
-
-            if not filtered_indices:
-                logger.warning(f"File filter matched 0 files out of {len(metadata)} total")
-                return []
-
-            logger.info(f"File filter: searching {len(filtered_indices)} files (filtered from {len(metadata)} total)")
-
-            # Create filtered views
-            embeddings = embeddings[filtered_indices]
-            metadata = [metadata[i] for i in filtered_indices]
-
         if query_embedding is None:
             query_embedding = self.engine.embed_text(query_text)
 
-        # Score every entry, then keep the best-scoring chunk per file so
-        # top_k counts distinct notes rather than chunks.
+        # Score every entry; a file filter masks out the rest rather than
+        # copying the allowed rows out of the embedding matrix
         all_scores = self.engine.similarities(query_embedding, embeddings)
+        if file_filter is not None:
+            allowed_paths = set(file_filter)
+            mask = np.fromiter((meta.get('relative_path') in allowed_paths for meta in metadata),
+                               dtype=bool, count=len(metadata))
+            if not mask.any():
+                logger.warning(f"File filter matched 0 files out of {len(metadata)} total")
+                return []
+            logger.info(f"File filter: searching {int(mask.sum())} of {len(metadata)} entries")
+        else:
+            mask = None
+
+        # Keep the best-scoring chunk per file so top_k counts distinct
+        # notes rather than chunks.
         best_per_path: Dict[Any, Tuple[int, float]] = {}
         for idx, sim in enumerate(all_scores):
+            if mask is not None and not mask[idx]:
+                continue
             path = metadata[idx].get("relative_path", idx)
             sim_f = float(sim)
             prev = best_per_path.get(path)

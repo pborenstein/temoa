@@ -128,6 +128,6 @@ cahuitl's cron job runs `temoa reindex --log-format` every hour at :45 (`cron-te
 | `searching locally (server is running different code; restart it)` | Code changed since the server started | Restart the server |
 | `searching locally (server returned 429 ...)` | Rate limit reached | Raise `rate_limits.search_per_hour` |
 | New notes missing from results | Not reindexed yet | `temoa reindex` |
-| No results with `--type`, `--tag` or `--prop` | Filter runs after retrieval, on the candidate pool only | Use `--path`, raise `--limit`, or raise `search.candidate_pool` |
+| No results with `--type`, `--tag` or `--prop` | Matching notes score below `min_score` (0.3) | `--min-score 0` |
 | `Address already in use` in the error log | Another process holds the port, often `./dev.sh` | `lsof -i :8080`, stop it, restart the service |
 | Index refuses to build: storage mismatch | `index_path` points at another vault's index | Fix `index_path`; `--force` overwrites |

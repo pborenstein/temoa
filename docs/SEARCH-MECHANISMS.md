@@ -32,7 +32,7 @@ time boost: nudges the score that sets the order, re-sorts
 limit
 ```
 
-BM25-only search stops after retrieval: it applies the pre-retrieval filters and nothing after.
+BM25-only search stops after retrieval: it applies the query filters (all of them run before retrieval) and nothing after.
 
 ## Retrieval
 
@@ -82,16 +82,15 @@ With chunking on, a long note has several entries in the semantic index. Semanti
 
 | Filter | Stage | Reads | Matching |
 |:-------|:------|:------|:---------|
-| `--path` | Before retrieval | Vault-relative path | Substring |
-| `--file` | Before retrieval | File name | Substring |
+| `--path`, `--exclude-path` | Before retrieval | Vault-relative path | Substring |
+| `--file`, `--exclude-file` | Before retrieval | File name | Substring |
+| `--type`, `--exclude-type` | Before retrieval | Frontmatter `type` (a string or a list) | Any listed type |
+| `--tag`, `--exclude-tag` | Before retrieval | Frontmatter `tags` | Case-insensitive, leading `#` ignored |
+| `--prop`, `--exclude-prop` | Before retrieval | Frontmatter KEY | Case-insensitive equality; a list matches if any item does |
 | `min_score` | After retrieval, semantic mode only | `similarity_score` | At or above the threshold (default 0.3) |
 | Status | After retrieval, always | Frontmatter `status` | Drops `inactive` and `hidden`; a note without `status` is kept |
-| `--type`, `--exclude-type` | After retrieval | Frontmatter `type` (a string or a list) | Any listed type |
-| `--tag`, `--exclude-tag` | After retrieval | Frontmatter `tags` | Case-insensitive, leading `#` ignored |
-| `--prop`, `--exclude-prop` | After retrieval | Frontmatter KEY | Case-insensitive equality; a list matches if any item does |
-| `--exclude-path`, `--exclude-file` | After retrieval | Vault-relative path, file name | Substring |
 
-Post-retrieval filters see only the candidate pool. A type, tag or property that is rare in the vault and absent from those candidates returns nothing, even though matching notes exist. Pre-filtering by `--path` does not have this problem. Turning `--type` into a pre-filter is open work (MODERNIZATION step 8).
+Query filters run on the in-memory index metadata, one entry per note, with the same functions the post-retrieval stage uses (DEC-116). Retrieval scores only the notes that pass, so a rare type or tag reaches the candidate pool. `min_score` can still empty a narrow search: every `type: poem` note reaches the pool for "memories of childhood", and none scores 0.3.
 
 Nothing is excluded by default; daily notes appear unless filtered out.
 

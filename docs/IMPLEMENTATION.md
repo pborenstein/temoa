@@ -111,7 +111,9 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [ ] Empty description when the snippet's only period falls in its first half (kept in DEC-115 to compare ranks)
 - [x] Hybrid embeds the query once and finds BM25-only notes in one metadata pass; 1002 hybrid median 0.85 s to 0.51 s, ranks unchanged
 - [x] Search log on stdlib `sqlite3` (WAL, busy timeout, a connection per call); `aiosqlite` dropped; every server handler is plain `def`
-- [ ] Review Priority 2, the rest: metadata-mask pre-filters (step 8 of MODERNIZATION.md)
+- [x] Query filters run on index metadata before retrieval (MODERNIZATION step 8) — DEC-116
+- [ ] Status filter (`inactive`, `hidden`) before retrieval too; measure with `temoa eval`
+- [ ] `min_score` 0.3 empties narrow filtered searches (all 6 poems below it for "memories of childhood"); decide whether filters should relax it
 - [x] `temoa index`, `temoa stats` and `/health` count notes as files, not index entries
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)

@@ -18,8 +18,8 @@ Temoa began as a phone-first search app: a FastAPI server with a web UI, reached
 
 | Gap | Effect | Fix |
 |:----|:-------|:----|
-| `--type` and `--exclude-type` filter after retrieval, from a pool of `limit * 3` | A type with few notes (such as `formulation`) comes back empty, even with `-n 200` | Pre-filter by type before search, the way `--path` does; needs `type` readable from the index metadata, not from each file |
-| Props, tags and files filters exist only on the server | Agents can't use them | Done 2026-11-28: `--tag`, `--exclude-tag`, `--prop`, `--exclude-prop`, `--file`, `--exclude-file`, `--exclude-path`. Tag and prop filters still run after retrieval, so they share `--type`'s small-pool problem |
+| `--type` and `--exclude-type` filter after retrieval, from a pool of `limit * 3` | A type with few notes (such as `formulation`) comes back empty, even with `-n 200` | Done 2026-12-04 (DEC-116): every query filter runs on the index metadata before retrieval |
+| Props, tags and files filters exist only on the server | Agents can't use them | Done 2026-11-28: `--tag`, `--exclude-tag`, `--prop`, `--exclude-prop`, `--file`, `--exclude-file`, `--exclude-path`. All of them run before retrieval since 2026-12-04 (DEC-116) |
 | Pre-filter lives in `server_filters.py` | The CLI imports a module named for the server | Rename to `filters.py` once both use it |
 
 ### One search path, not two

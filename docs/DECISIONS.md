@@ -798,3 +798,28 @@ Strip temoa to a pure search engine:
 
 **See Also**: ARCHITECTURAL-REVIEW-2026-12.md section 3 item 3; Entry 127; DEC-107
 
+---
+
+## DEC-116: Query Filters Run on Index Metadata Before Retrieval (2026-12-04)
+
+**Status**: Accepted. Live since 2026-12-04 23:06
+
+**Context**:
+- `--type`, `--tag` and `--prop` filtered only the candidate pool after retrieval, so a rare type or tag returned nothing unless its notes happened to rank into the pool. `--path`/`--file` walked the vault with `rglob("*.md")` on every search and skipped indexed `.txt` notes
+- The index metadata, now in memory (DEC-112), holds `relative_path`, `tags` and `frontmatter` for every entry (review section 4; MODERNIZATION step 8)
+
+**Decision**:
+1. `prefilter_paths()` runs the post-retrieval filter functions over the metadata, one entry per note, and passes the passing paths to retrieval as `file_filter`. One implementation of each rule
+2. All query filters, include and exclude, for semantic, hybrid and BM25-only search (BM25-only had no type, tag or prop filtering)
+3. `find_similar()` masks scores instead of copying the allowed rows out of the embedding matrix
+4. The post-retrieval filter stage stays; after a pre-filter it removes nothing
+5. The status filter (`inactive`, `hidden`) stays post-retrieval for now: pre-filtering it changes every search's pool and needs its own eval
+
+**Consequences**:
+- `tag=myths` 0 results to 4, `tag=restaurants` 2 to 5; `include_types` searches 0.85-4.5 s to 0.1 s (no vault walk)
+- A narrow filter can still return nothing: `min_score` (0.3 by default) removes weak matches after retrieval. All 6 `type: poem` notes reach the pool for "memories of childhood"; none scores above 0.3
+- Unfiltered searches unchanged: semantic ranks identical on 39 judged searches
+- 351 tests
+
+**See Also**: ARCHITECTURAL-REVIEW-2026-12.md section 4; MODERNIZATION.md step 8; DEC-112
+

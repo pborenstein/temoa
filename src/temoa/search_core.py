@@ -141,11 +141,15 @@ def run_search(
             if expanded != query:
                 expanded_query = query = expanded
 
-    # Include-only path/file filters run before retrieval
+    # Query filters run on the in-memory index metadata before retrieval, so
+    # the candidate pool holds only notes that can be returned (DEC-116)
     file_filter = None
-    if options.include_paths or options.include_files:
-        from .server_filters import build_file_filter
-        file_filter = build_file_filter(vault_path, options.include_paths, options.include_files)
+    from .server_filters import has_filters, prefilter_paths
+    if has_filters(options):
+        store = getattr(getattr(client, "pipeline", None), "store", None)
+        metadata = store.load_embeddings()[1] if store is not None else None
+        if metadata is not None:
+            file_filter = prefilter_paths(metadata, options)
 
     def finish(response, results, retrieval_ms, stages):
         # Internal text fields stay out of the output: hybrid's BM25 hits carry
@@ -178,11 +182,7 @@ def run_search(
     # Keyword-only: no post-retrieval pipeline
     if options.bm25_only:
         t0 = time.time()
-        fetch = options.limit * 10 if file_filter else options.limit
-        results = client.bm25_search(query, limit=fetch).get("results", [])
-        if file_filter is not None:
-            allowed = set(file_filter)
-            results = [r for r in results if r.get("relative_path") in allowed][:options.limit]
+        results = client.bm25_search(query, limit=options.limit, file_filter=file_filter).get("results", [])
         retrieval_ms = round((time.time() - t0) * 1000)
         response = {**base, "results": results, "total": len(results), "search_mode": "bm25",
                     "filtered_count": {"total_removed": 0}}
