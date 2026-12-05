@@ -287,7 +287,9 @@ class EmbeddingPipeline:
             embeddings, metadata, _ = self.store.load_embeddings()
             if embeddings is not None and metadata is not None:
                 stats.update({
-                    "total_files": len(metadata),
+                    # Notes, not index entries: a chunked note has several
+                    # entries (num_embeddings counts those)
+                    "total_files": len({m["relative_path"] for m in metadata}),
                     "avg_content_length": np.mean([m.get("content_length", 0) for m in metadata]),
                     "total_tags": len(set(tag for m in metadata for tag in m.get("tags", []))),
                     "directories": len(set(Path(m["relative_path"]).parent.as_posix() for m in metadata))

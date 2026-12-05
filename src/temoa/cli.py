@@ -335,7 +335,7 @@ def stats(output_json, vault):
                 model_name = statistics.get('model_info', {}).get('model_name', 'Unknown')
                 click.echo(f"Model: {click.style(model_name, fg='green')}")
                 click.echo(f"Files indexed: {click.style(str(total_files), fg='yellow')}")
-                click.echo(f"Embeddings: {click.style(str(total_embeddings), fg='green')}")
+                click.echo(f"Index entries: {click.style(str(total_embeddings), fg='green')} (chunks and whole notes)")
 
                 if 'avg_content_length' in statistics:
                     click.echo(f"Avg content length: {statistics['avg_content_length']:.0f} chars")
@@ -404,10 +404,10 @@ def index(vault, force, model, enable_chunking, chunk_size, chunk_overlap, chunk
             bar.update(100)
 
         click.echo(f"\nIndex built successfully")
-        click.echo(f"Files indexed: {result.get('files_indexed', 'Unknown')}")
+        click.echo(f"Files indexed: {result.get('total_files', result.get('files_indexed', 'Unknown'))}")
+        click.echo(f"Index entries: {result.get('files_indexed', 'Unknown')}")
         if enable_chunking and result.get('total_chunks'):
-            click.echo(f"Total files: {result.get('total_files', 'Unknown')}")
-            click.echo(f"Total chunks: {result.get('total_chunks', 'Unknown')}")
+            click.echo(f"Chunks: {result.get('total_chunks', 'Unknown')}")
         click.echo(f"Model: {result.get('model', 'Unknown')}")
 
     except Exception as e:
