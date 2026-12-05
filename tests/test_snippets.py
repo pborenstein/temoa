@@ -18,9 +18,10 @@ def test_cut_at_word_without_period():
     assert s.endswith("...") and len(s) <= 153
 
 
-def test_early_period_gives_empty():
-    # unchanged behaviour: a period in the first half and none after
-    assert content_snippet("Hi. " + "x" * 200) == ""
+def test_early_period_cuts_at_word():
+    # was empty until 2026-12-04
+    assert content_snippet("Hi. " + "word " * 60).startswith("Hi. word word")
+    assert content_snippet("Hi. " + "word " * 60).endswith("...")
 
 
 def test_body_snippet_cleans_markdown():

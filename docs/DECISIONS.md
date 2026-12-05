@@ -784,7 +784,7 @@ Strip temoa to a pure search engine:
 2. `run_search()` fills `None` descriptions for the notes it returns, after the limit (`engine.pipeline.read_description()`)
 3. Content reranking already reads each note it scores; it makes the snippet from that read, so the cross-encoder gets the same title, description and body as before
 4. A snippet cleans at most the first 20,000 characters of the body (`SNIPPET_SOURCE_CHARS`)
-5. The old cut rule is kept, including its quirk: a period in the first half of the 150 characters and none after gives an empty description
+5. The old cut rule is kept, including its quirk: a period in the first half of the 150 characters and none after gives an empty description. Fixed the same night (cut at the last word instead); 3 notes moved within ranks 7-10, right note first unchanged in both modes
 
 **Alternatives considered**:
 - Store a snippet in the index at index time: rejected for now; needs a rebuild and grows `metadata.json`

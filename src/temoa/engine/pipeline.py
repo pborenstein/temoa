@@ -301,18 +301,13 @@ def content_snippet(content: str, max_length: int = 150) -> str:
     if len(content) <= max_length:
         return content
     truncated = content[:max_length]
-    if '.' in truncated:
-        last_sentence = truncated.rfind('.')
-        if last_sentence > max_length * 0.5:
-            return truncated[:last_sentence + 1]
-    elif ' ' in truncated:
-        last_space = truncated.rfind(' ')
+    last_sentence = truncated.rfind('.')
+    if last_sentence > max_length * 0.5:
+        return truncated[:last_sentence + 1]
+    last_space = truncated.rfind(' ')
+    if last_space > 0:
         return truncated[:last_space] + "..."
-    else:
-        return truncated + "..."
-    # A period in the first half and none later: empty, as before 2026-12-04
-    # (kept so the cross-encoder's input did not change with this refactor)
-    return ""
+    return truncated + "..."
 
 
 def body_snippet(body: str, max_length: int = 150) -> str:

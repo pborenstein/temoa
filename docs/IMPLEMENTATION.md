@@ -108,7 +108,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Scale test on 1002 (140k chunks): description reads dominate; BM25 keeps up — Entry 127
 - [x] Drop multi-vault: one vault per server, `--vault PATH` on local CLI commands — DEC-114
 - [x] Description snippets only for returned notes; 1002 hybrid median 1.93 s to 0.81 s, ranks unchanged — DEC-115
-- [ ] Empty description when the snippet's only period falls in its first half (kept in DEC-115 to compare ranks)
+- [x] Empty description when the snippet's only period falls in its first half: now cut at the last word; 3 notes moved within ranks 7-10
 - [x] Hybrid embeds the query once and finds BM25-only notes in one metadata pass; 1002 hybrid median 0.85 s to 0.51 s, ranks unchanged
 - [x] Search log on stdlib `sqlite3` (WAL, busy timeout, a connection per call); `aiosqlite` dropped; every server handler is plain `def`
 - [x] Query filters run on index metadata before retrieval (MODERNIZATION step 8) — DEC-116
