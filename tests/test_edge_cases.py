@@ -127,6 +127,41 @@ class TestPathTraversalProtection:
         assert isinstance(boosted, list)
 
 
+    def test_sibling_folder_with_vault_prefix(self, tmp_path):
+        """A sibling folder whose name starts with the vault's is outside the vault."""
+        from temoa.time_scoring import TimeAwareScorer
+
+        vault = tmp_path / "vault"
+        sibling = tmp_path / "vault-other"
+        vault.mkdir()
+        sibling.mkdir()
+        (sibling / "note.md").write_text("x")
+
+        scorer = TimeAwareScorer(half_life_days=90, max_boost=0.2)
+        results = [{"relative_path": "../vault-other/note.md", "similarity_score": 1.0}]
+        boosted = scorer.apply_boost(results, vault_path=vault)
+        assert "time_boost" not in boosted[0]
+
+
+class TestFutureModificationTime:
+    def test_boost_never_exceeds_max(self, tmp_path):
+        """A file modified in the future gets at most max_boost."""
+        import os
+        import time
+        from temoa.time_scoring import TimeAwareScorer
+
+        note = tmp_path / "future.md"
+        note.write_text("x")
+        future = time.time() + 30 * 86400
+        os.utime(note, (future, future))
+
+        scorer = TimeAwareScorer(half_life_days=90, max_boost=0.2)
+        boosted = scorer.apply_boost([{"relative_path": "future.md", "similarity_score": 1.0}],
+                                     vault_path=tmp_path)
+        assert boosted[0]["time_boost"] <= 0.2
+        assert boosted[0]["days_old"] == 0
+
+
 class TestUnicodeEdgeCases:
     """Test Unicode edge cases beyond standard sanitization tests."""
 

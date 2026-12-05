@@ -79,7 +79,7 @@ class TimeAwareScorer:
             try:
                 file_path_resolved = file_path.resolve()
                 vault_path_resolved = vault_path.resolve()
-                if not str(file_path_resolved).startswith(str(vault_path_resolved)):
+                if not file_path_resolved.is_relative_to(vault_path_resolved):
                     logger.warning(f"Path traversal attempt detected: {result['relative_path']}")
                     continue
             except Exception as e:
@@ -92,7 +92,7 @@ class TimeAwareScorer:
 
             try:
                 modified_time = datetime.fromtimestamp(os.path.getmtime(file_path_resolved))
-                days_old = (now - modified_time).days
+                days_old = max(0, (now - modified_time).days)
 
                 # Calculate boost factor using exponential decay
                 # Recent docs get higher boost, old docs get minimal boost
