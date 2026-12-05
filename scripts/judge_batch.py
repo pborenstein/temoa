@@ -19,7 +19,8 @@ Claude session grades searches in batches instead. Two steps:
 Searches are skipped when they come from a session run in this repo (Temoa's
 own development and testing), errored, returned nothing, asked for fewer than
 5 or more than 20 results (probes, tools, tests), run longer than 100
-characters (pasted passages), or repeat a query already judged. Run one
+characters (pasted passages), come from a caller named like "*probe*"
+(development probes), or repeat a query already judged. Run one
 `prepare` at a time: it loads the models once and runs both modes in-process.
 """
 import argparse
@@ -66,6 +67,9 @@ def candidates(db: sqlite3.Connection, limit: int) -> list[dict]:
         # agents ask for 5-20 results; fewer is a narrow probe, more is a
         # tool or a test run (resonance, project checks, pool experiments)
         if r["session"] in skip_sessions or not 5 <= (r["limit"] or 10) <= 20 or len(q) > MAX_QUERY:
+            continue
+        # development probes (TEMOA_CALLER=...-probe); curl probes carry no session
+        if "probe" in (r["caller"] or ""):
             continue
         seen.add(key)
         picked.append({"search_id": r["id"], "query": q})
