@@ -770,3 +770,31 @@ Strip temoa to a pure search engine:
 **See Also**: DEC-113; Entry 127
 
 ---
+
+## DEC-115: Description Snippets Only for Returned Notes (2026-12-04)
+
+**Status**: Accepted. Live since 2026-12-04 22:52
+
+**Context**:
+- `find_similar()` read, parsed and cleaned every candidate's whole file (30 in semantic, 90 in hybrid at limit 10) to make a 150-character description, then `SynthesisClient.search()` replaced it with the frontmatter `description` whenever there was one: 27,333 of amoxtli's 32,628 index entries
+- On 1002, where each note is a 550 KB book, those reads were about 40% of a search (Entry 127; review section 3 item 3)
+
+**Decision**:
+1. `find_similar()` takes the description from the frontmatter in the index and reads no files. Without one, `description` is `None`
+2. `run_search()` fills `None` descriptions for the notes it returns, after the limit (`engine.pipeline.read_description()`)
+3. Content reranking already reads each note it scores; it makes the snippet from that read, so the cross-encoder gets the same title, description and body as before
+4. A snippet cleans at most the first 20,000 characters of the body (`SNIPPET_SOURCE_CHARS`)
+5. The old cut rule is kept, including its quirk: a period in the first half of the 150 characters and none after gives an empty description
+
+**Alternatives considered**:
+- Store a snippet in the index at index time: rejected for now; needs a rebuild and grows `metadata.json`
+- Fix the empty-description quirk in the same change: deferred, so ranks could be compared exactly
+
+**Consequences**:
+- Ranks identical on all 39 judged searches, semantic and hybrid, run before and after on one index
+- 1002, warm, 12 searches per mode: semantic median 0.85 s to 0.50 s, hybrid 1.93 s to 0.81 s
+- amoxtli through the server, 16 per mode: semantic median 0.65 s to 0.59 s, hybrid 1.09 s to 0.94 s
+- 341 tests
+
+**See Also**: ARCHITECTURAL-REVIEW-2026-12.md section 3 item 3; Entry 127; DEC-107
+

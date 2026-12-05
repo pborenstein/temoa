@@ -108,7 +108,7 @@ Each result carries:
 |:------|:---------|
 | `relative_path` | Path from the vault root; use it to read the note |
 | `title` | Frontmatter `title`, or the file name |
-| `description` | Frontmatter `description`, or a snippet around the match |
+| `description` | Frontmatter `description`; without one, the start of the note (about 150 characters), or for a keyword-only hit a snippet around the match |
 | `tags` | Frontmatter tags |
 | `frontmatter` | The note's full frontmatter |
 | `similarity_score` | Cosine similarity of query and note (semantic, hybrid) |

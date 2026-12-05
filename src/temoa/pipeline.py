@@ -287,13 +287,17 @@ def note_text_for_rerank(result: dict, vault_path, max_chars: int = RERANK_TEXT_
     """
     from pathlib import Path
     title = str(result.get("title") or "")
-    description = str(result.get("description") or "")
     body = ""
     try:
         f = Path(vault_path) / result.get("relative_path", "")
         if f.is_file():
             from nahuatl_frontmatter import parse_content
             _, body = parse_content(f.read_text(encoding="utf-8", errors="ignore"))
+            body = body or ""
+            if result.get("description", "") is None:
+                # No frontmatter description: the snippet comes from this read
+                from .engine.pipeline import body_snippet
+                result["description"] = body_snippet(body)
             start = result.get("chunk_start") if result.get("is_chunk") else None
             if start:
                 # NOTE: chunk_start is an offset into the cleaned embedding text
@@ -305,6 +309,7 @@ def note_text_for_rerank(result: dict, vault_path, max_chars: int = RERANK_TEXT_
                 body = body[max(0, int(start)):]
     except Exception:
         body = ""
+    description = str(result.get("description") or "")
     text = ". ".join(part for part in (title, description, body.strip()) if part)
     return text[:max_chars]
 

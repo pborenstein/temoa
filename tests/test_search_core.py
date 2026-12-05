@@ -74,3 +74,49 @@ def test_output_drops_internal_text_fields(tmp_path):
     r = outcome.response["results"][0]
     assert "content" not in r and "rerank_text" not in r
     assert r["cross_encoder_score"] == 1.0
+
+
+class Candidates(RecordingClient):
+    """Three candidates; only b.md has a frontmatter description."""
+
+    def search(self, query, limit, file_filter=None):
+        return {"results": [
+            {"relative_path": "a.md", "title": "A", "similarity_score": 0.9, "description": None},
+            {"relative_path": "b.md", "title": "B", "similarity_score": 0.8, "description": "Curated."},
+            {"relative_path": "c.md", "title": "C", "similarity_score": 0.7, "description": None},
+        ]}
+
+
+def test_descriptions_read_only_for_returned_notes(tmp_path, monkeypatch):
+    """A snippet is read for each returned note without a frontmatter description, and no others."""
+    from temoa.engine import pipeline as engine_pipeline
+    (tmp_path / "a.md").write_text("Body of a, the first note.")
+    (tmp_path / "c.md").write_text("Body of c.")
+    reads = []
+    real = engine_pipeline.read_description
+    monkeypatch.setattr(engine_pipeline, "read_description",
+                        lambda root, rel, *a: reads.append(rel) or real(root, rel, *a))
+
+    outcome = run_search(Candidates(), "q", SearchOptions(limit=2, rerank=False, time_boost=False),
+                         config=cfg(), vault_path=tmp_path, vault_name="v")
+    got = {r["relative_path"]: r["description"] for r in outcome.response["results"]}
+    assert got == {"a.md": "Body of a, the first note.", "b.md": "Curated."}
+    assert reads == ["a.md"]
+
+
+def test_content_rerank_fills_snippet_from_its_own_read(tmp_path):
+    from temoa.search_core import SearchServices
+    (tmp_path / "a.md").write_text("---\ntitle: A\n---\nThe **start** of a.")
+    (tmp_path / "c.md").write_text("Body of c.")
+    seen = {}
+
+    class Reranker:
+        def rerank(self, query, results, top_k, rerank_top_n):
+            seen.update({r["relative_path"]: r["rerank_text"] for r in results})
+            return results
+
+    outcome = run_search(Candidates(), "q", SearchOptions(limit=3, rerank_text="content", time_boost=False),
+                         config=cfg(), vault_path=tmp_path, vault_name="v",
+                         services=SearchServices(reranker=Reranker()))
+    assert seen["a.md"].startswith("A. The start of a.. ")  # title, snippet, raw body
+    assert outcome.response["results"][0]["description"] == "The start of a."

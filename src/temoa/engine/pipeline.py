@@ -265,61 +265,16 @@ class EmbeddingPipeline:
             result = metadata[idx].copy()
             result["similarity_score"] = float(similarity)
 
-            # Add description by reading the file content
-            description = self._get_content_description(result["relative_path"])
-            result["description"] = description
+            # The frontmatter description, from the index. Without one the
+            # description stays None: run_search fills it for the results it
+            # returns, and content reranking for the notes it reads anyway
+            fm_description = (result.get("frontmatter") or {}).get("description")
+            result["description"] = fm_description or None
 
             results.append(result)
 
         return results
-    
-    def _get_content_description(self, relative_path: str, max_length: int = 150) -> str:
-        """
-        Get a description snippet from file content.
 
-        Args:
-            relative_path: Path to the file relative to vault root
-            max_length: Maximum length of description
-
-        Returns:
-            Content description or empty string if unavailable
-        """
-        try:
-            from .vault_reader import VaultReader
-            reader = VaultReader(self.vault_root)
-
-            full_path = Path(self.vault_root) / relative_path
-
-            # Check if file exists before attempting to read
-            if not full_path.exists():
-                logger.debug(f"Skipping description for missing file: {relative_path}")
-                return ""
-
-            content_obj = reader.read_file(full_path)
-
-            if content_obj and content_obj.content:
-                content = content_obj.content.strip()
-                if len(content) <= max_length:
-                    return content
-                else:
-                    # Find a good breaking point (end of sentence or word)
-                    truncated = content[:max_length]
-                    if '.' in truncated:
-                        # Break at last sentence
-                        last_sentence = truncated.rfind('.')
-                        if last_sentence > max_length * 0.5:  # Only if we don't lose too much
-                            return truncated[:last_sentence + 1]
-                    elif ' ' in truncated:
-                        # Break at last word
-                        last_space = truncated.rfind(' ')
-                        return truncated[:last_space] + "..."
-                    else:
-                        return truncated + "..."
-            return ""
-        except Exception as e:
-            logger.debug(f"Failed to get description for {relative_path}: {e}")
-            return ""
-    
     def get_stats(self) -> Dict:
         """Get statistics about the embedding store."""
         stats = self.store.get_stats() or {}
@@ -335,3 +290,49 @@ class EmbeddingPipeline:
                 })
         
         return stats
+
+
+SNIPPET_SOURCE_CHARS = 20000  # clean at most this much body for a 150-char snippet
+
+
+def content_snippet(content: str, max_length: int = 150) -> str:
+    """The start of cleaned note text, cut at a sentence or word boundary."""
+    content = content.strip()
+    if len(content) <= max_length:
+        return content
+    truncated = content[:max_length]
+    if '.' in truncated:
+        last_sentence = truncated.rfind('.')
+        if last_sentence > max_length * 0.5:
+            return truncated[:last_sentence + 1]
+    elif ' ' in truncated:
+        last_space = truncated.rfind(' ')
+        return truncated[:last_space] + "..."
+    else:
+        return truncated + "..."
+    # A period in the first half and none later: empty, as before 2026-12-04
+    # (kept so the cross-encoder's input did not change with this refactor)
+    return ""
+
+
+def body_snippet(body: str, max_length: int = 150) -> str:
+    """Description for a note without a frontmatter one: the start of its body.
+
+    Only the start is cleaned; a whole book is not read for 150 characters.
+    """
+    from .vault_reader import VaultReader
+    return content_snippet(VaultReader.clean_content(body[:SNIPPET_SOURCE_CHARS]), max_length)
+
+
+def read_description(vault_root: Path, relative_path: str, max_length: int = 150) -> str:
+    """body_snippet() of a note on disk; empty if it can't be read."""
+    try:
+        from nahuatl_frontmatter import parse_content
+        path = Path(vault_root) / relative_path
+        if not path.is_file():
+            return ""
+        _, body = parse_content(path.read_text(encoding="utf-8"))
+        return body_snippet(body or "", max_length)
+    except Exception as e:
+        logger.debug(f"Failed to get description for {relative_path}: {e}")
+        return ""
