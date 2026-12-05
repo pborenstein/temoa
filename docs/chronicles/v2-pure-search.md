@@ -645,3 +645,24 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-113, DEC-114
 
 **Files**: `storage.py`, `cli.py`, `server.py`, `client_cache.py`, `engine/store.py`, `bm25_index.py`, `tests/test_concurrency.py`, `ARCHITECTURE.md`
+
+## Entry 128: One Vault, Cheaper Searches, Filters Before Retrieval (2026-12-04)
+
+**What**: The rest of review Priority 2 after Entry 127: multi-vault removed, description reads cut to returned notes, hybrid's duplicate work removed, the log on stdlib `sqlite3`, query filters before retrieval.
+
+**Why**: 1002 showed description reads were 40% of a search; the review listed the rest.
+
+**How**:
+- One vault per server; `--vault FOLDER` searches any folder in-process with the model its index was built with (10b8733, DEC-114)
+- Snippets only for returned notes without a frontmatter description; content reranking makes them from its own read (e25f914, DEC-115)
+- Hybrid embeds the query once; one metadata pass for BM25-only hits (75d7079)
+- `SearchLog` synchronous on `sqlite3`, WAL, busy timeout; `aiosqlite` gone; every handler plain `def` (6280c25)
+- `files` counts notes, not index entries (7054864)
+- Query filters on index metadata before retrieval; BM25-only filters too (6e0bc6f, DEC-116)
+- Snippet with an early period cut at a word instead of emptied (34b43bb)
+- Every change checked with `temoa eval` on one index before and after: ranks identical except the snippet fix (3 notes moved within ranks 7-10)
+- 1002 warm medians: semantic 0.85 to 0.50 s, hybrid 1.93 to 0.51 s. amoxtli through the server: semantic 0.65 to 0.59 s, hybrid 1.09 to 0.94 s
+
+**Decisions**: DEC-114, DEC-115, DEC-116
+
+**Files**: `server.py`, `cli.py`, `storage.py`, `search_core.py`, `server_filters.py`, `search_log.py`, `synthesis.py`, `engine/pipeline.py`, see commits
