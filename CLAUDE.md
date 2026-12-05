@@ -105,7 +105,7 @@ See `docs/IMPLEMENTATION.md` and `docs/CONTEXT.md` for current status.
 
 ### Test Baseline
 
-Run `uv run pytest`. Current: 338 passed, 0 failed, 0 skipped.
+Run `uv run pytest`. Current: 340 passed, 0 failed, 0 skipped.
 
 ---
 

@@ -98,6 +98,21 @@ A reindex by any process, including cron's `temoa reindex`, reaches the running 
 
 The server needs a restart only after a code change. Until then the fingerprint differs, and the CLI searches locally.
 
+### Concurrency
+
+Requests run on worker threads, not on the event loop. The handlers are plain `def`, except `/search`, which hands retrieval to a thread and awaits the search log. Searches run side by side, and `/health` answers while a search or `/reindex` runs.
+
+| Shared state | Lock | Held while |
+|:-------------|:-----|:-----------|
+| `ClientCache` | one per cache | looking up, building a missing client (so a model loads once), evicting |
+| `EmbeddingStore._index` | one per store | checking stamps, reloading, clearing on save; a search keeps the arrays it got |
+| `BM25Index` | one per index | loading, swapping scores and documents together; a search takes one consistent pair |
+| Lazy embedding model | one per engine | the first load |
+| `RateLimiter` | one | each check |
+| Server `/reindex` | `SynthesisClient.reindex_lock` | the reindex; a second one for the same vault gets 409 |
+
+`/reindex` keeps the cached client: the store and BM25 pick up the new files on their next search, so the model is not reloaded.
+
 ## Code fingerprint
 
 `code_fingerprint()` hashes every `.py` file in the package, once per process. The server computes it at startup, so it describes the code the server loaded, not what is on disk later.
@@ -146,7 +161,7 @@ A second table, `judgments`, records what each search was worth (`temoa judge`):
 |:---------|:-------|:--------|
 | `/search` | GET | Search results; same fields as `temoa search --json` |
 | `/health` | GET | Status, vault, model, file count, `code_fingerprint` |
-| `/reindex` | POST | Rebuilds the index in the server process; full by default, `?force=false` for incremental |
+| `/reindex` | POST | Rebuilds the index in the server process; full by default, `?force=false` for incremental; 409 if one is already running for the vault |
 | `/stats` | GET | Index statistics |
 | `/vaults` | GET | Configured vaults |
 | `/models` | GET | Available embedding models |

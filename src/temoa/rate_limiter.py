@@ -1,4 +1,5 @@
 """Simple in-memory rate limiter for Temoa endpoints."""
+import threading
 from collections import defaultdict
 from time import time
 from typing import Dict, List
@@ -17,6 +18,7 @@ class RateLimiter:
         """Initialize rate limiter with empty request tracking."""
         # Structure: {client_id: {endpoint: [timestamps]}}
         self._requests: Dict[str, Dict[str, List[float]]] = defaultdict(lambda: defaultdict(list))
+        self._lock = threading.Lock()
 
     def check_limit(
         self,
@@ -48,19 +50,20 @@ class RateLimiter:
             >>> limiter.check_limit("192.168.1.1", "reindex", max_requests=5)
             False  # 6th request blocked
         """
-        now = time()
-        requests = self._requests[client_id][endpoint]
+        with self._lock:
+            now = time()
+            requests = self._requests[client_id][endpoint]
 
-        # Remove old requests outside the sliding window
-        requests[:] = [t for t in requests if now - t < window_seconds]
+            # Remove old requests outside the sliding window
+            requests[:] = [t for t in requests if now - t < window_seconds]
 
-        # Check if limit exceeded
-        if len(requests) >= max_requests:
-            return False
+            # Check if limit exceeded
+            if len(requests) >= max_requests:
+                return False
 
-        # Within limit - record this request
-        requests.append(now)
-        return True
+            # Within limit - record this request
+            requests.append(now)
+            return True
 
     def get_remaining(
         self,
@@ -81,13 +84,14 @@ class RateLimiter:
         Returns:
             Number of requests remaining in current window
         """
-        now = time()
-        requests = self._requests[client_id][endpoint]
+        with self._lock:
+            now = time()
+            requests = self._requests[client_id][endpoint]
 
-        # Remove old requests outside window
-        requests[:] = [t for t in requests if now - t < window_seconds]
+            # Remove old requests outside window
+            requests[:] = [t for t in requests if now - t < window_seconds]
 
-        return max(0, max_requests - len(requests))
+            return max(0, max_requests - len(requests))
 
     def reset(self, client_id: str = None, endpoint: str = None):
         """
@@ -102,14 +106,15 @@ class RateLimiter:
             >>> limiter.reset("192.168.1.1")  # Reset one client
             >>> limiter.reset("192.168.1.1", "search")  # Reset one endpoint
         """
-        if client_id is None:
-            # Reset everything
-            self._requests.clear()
-        elif endpoint is None:
-            # Reset all endpoints for this client
-            if client_id in self._requests:
-                del self._requests[client_id]
-        else:
-            # Reset specific endpoint for this client
-            if client_id in self._requests and endpoint in self._requests[client_id]:
-                del self._requests[client_id][endpoint]
+        with self._lock:
+            if client_id is None:
+                # Reset everything
+                self._requests.clear()
+            elif endpoint is None:
+                # Reset all endpoints for this client
+                if client_id in self._requests:
+                    del self._requests[client_id]
+            else:
+                # Reset specific endpoint for this client
+                if client_id in self._requests and endpoint in self._requests[client_id]:
+                    del self._requests[client_id][endpoint]

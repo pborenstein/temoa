@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from .__version__ import __version__
@@ -17,7 +18,7 @@ from .reranker import CrossEncoderReranker
 from .fingerprint import HEADER as FINGERPRINT_HEADER, code_fingerprint
 from .search_core import SearchOptions, SearchServices, build_time_scorer, run_search
 from .search_log import SearchLog, search_log_path
-from .storage import derive_storage_dir, get_vault_metadata, validate_storage_safe
+from .storage import derive_storage_dir, get_vault_metadata
 from .synthesis import SynthesisClient, SynthesisError
 
 logger = logging.getLogger(__name__)
@@ -177,8 +178,12 @@ def _get_client(request: Request, vault: Optional[str] = None) -> tuple[Synthesi
 # Endpoints
 # --------------------------------------------------------------------------- #
 
+# Handlers that only do blocking work are plain `def`: FastAPI runs them on
+# worker threads, so a slow search or a reindex never stalls the event loop.
+# /search stays async for the search log and hands its blocking part to a thread.
+
 @app.get("/health")
-async def health(request: Request, vault: Optional[str] = None):
+def health(request: Request, vault: Optional[str] = None):
     config: Config = request.app.state.config
     try:
         synthesis, vault_path, vault_name = _get_client(request, vault)
@@ -202,7 +207,7 @@ async def health(request: Request, vault: Optional[str] = None):
 
 
 @app.get("/vaults")
-async def list_vaults(request: Request):
+def list_vaults(request: Request):
     config: Config = request.app.state.config
     vaults = []
     for vc in config.get_all_vaults():
@@ -223,7 +228,7 @@ async def list_vaults(request: Request):
 
 
 @app.get("/config")
-async def get_config(request: Request):
+def get_config(request: Request):
     config: Config = request.app.state.config
     vaults_config = {}
     for vc in config.get_all_vaults():
@@ -246,7 +251,7 @@ async def get_config(request: Request):
 
 
 @app.get("/models")
-async def list_models(request: Request):
+def list_models(request: Request):
     try:
         synthesis, _, _ = _get_client(request)
         return JSONResponse(content={"models": synthesis.list_available_models()})
@@ -255,7 +260,7 @@ async def list_models(request: Request):
 
 
 @app.get("/stats")
-async def stats(request: Request, vault: Optional[str] = None):
+def stats(request: Request, vault: Optional[str] = None):
     try:
         synthesis, vault_path, vault_name = _get_client(request, vault)
         data = synthesis.get_stats()
@@ -266,7 +271,7 @@ async def stats(request: Request, vault: Optional[str] = None):
 
 
 @app.post("/reindex")
-async def reindex(
+def reindex(
     request: Request,
     vault: Optional[str] = Query(default=None),
     force: bool = Query(default=True),
@@ -276,15 +281,25 @@ async def reindex(
     chunk_threshold: int = Query(default=4000),
 ):
     config: Config = request.app.state.config
-    client_cache: ClientCache = request.app.state.client_cache
     _check_rate_limit(request, "reindex", config)
     if enable_chunking is None:
         enable_chunking = bool(config._config.get("index", {}).get("enable_chunking", False))
 
     try:
         synthesis, vault_path, vault_name = _get_client(request, vault)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    if not synthesis.reindex_lock.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail=f"A reindex of {vault_name!r} is already running")
+    try:
         logger.info(f"Reindex: vault={vault_name!r} force={force} chunking={enable_chunking}")
 
+        # Searches keep running meanwhile on the index they loaded; the
+        # embedding store and BM25 pick up the new files on their next search,
+        # so the cached client (and its loaded model) stays.
         result = synthesis.reindex(
             force=force,
             enable_chunking=enable_chunking,
@@ -292,13 +307,6 @@ async def reindex(
             chunk_overlap=chunk_overlap,
             chunk_threshold=chunk_threshold,
         )
-
-        # Re-inject vault_path into index.json (Synthesis overwrites it on full reindex)
-        storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
-        validate_storage_safe(storage_dir, vault_path, "reindex", model=synthesis.model_name)
-
-        # Invalidate cache so next request loads fresh embeddings
-        client_cache.invalidate(vault_path, synthesis.model_name)
 
         result["vault"] = {"name": vault_name, "path": str(vault_path)}
         return JSONResponse(content=result)
@@ -308,6 +316,8 @@ async def reindex(
     except Exception as e:
         logger.error(f"Unexpected reindex error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Internal error: {e}")
+    finally:
+        synthesis.reindex_lock.release()
 
 
 @app.get("/search")
@@ -362,7 +372,7 @@ async def search(
             return []
 
     try:
-        synthesis, vault_path, vault_name = _get_client(request, vault)
+        synthesis, vault_path, vault_name = await run_in_threadpool(_get_client, request, vault)
     except HTTPException:
         raise
     except Exception as e:
@@ -394,8 +404,8 @@ async def search(
         time_scorer=request.app.state.time_scorer,
         query_expander=request.app.state.query_expander,
     )
-    outcome = run_search(
-        synthesis, q, options,
+    outcome = await run_in_threadpool(
+        run_search, synthesis, q, options,
         config=config, vault_path=vault_path, vault_name=vault_name, services=services,
     )
 

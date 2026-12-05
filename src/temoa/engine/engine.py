@@ -2,6 +2,7 @@
 Core embedding engine for the Synthesis Project.
 """
 import logging
+import threading
 from pathlib import Path
 from typing import List, Dict, Optional
 import numpy as np
@@ -22,12 +23,17 @@ class EmbeddingEngine:
         """
         self.model_name = model_name
         self._model = None
+        self._load_lock = threading.Lock()
         logger.info(f"EmbeddingEngine initialized with model: {model_name}")
     
     @property
     def model(self) -> SentenceTransformer:
         """Lazy load the model to avoid startup overhead."""
-        if self._model is None:
+        if self._model is not None:
+            return self._model
+        with self._load_lock:
+            if self._model is not None:
+                return self._model
             logger.info(f"Loading sentence transformer model: {self.model_name}")
             try:
                 # Try loading from cache first (fast)

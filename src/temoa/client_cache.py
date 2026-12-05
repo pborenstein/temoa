@@ -7,6 +7,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Optional, Dict, Any
 import logging
+import threading
 
 from .synthesis import SynthesisClient
 
@@ -44,6 +45,10 @@ class ClientCache:
 
         self.max_size = max_size
         self.cache: OrderedDict[str, SynthesisClient] = OrderedDict()
+        # Server handlers run on worker threads. The lock is held while a
+        # missing client is built, so two requests for the same vault load
+        # its model once; other lookups wait for that load.
+        self._lock = threading.Lock()
 
     def get(
         self,
@@ -70,6 +75,10 @@ class ClientCache:
         # Generate cache key
         key = self._make_key(vault_path, model)
 
+        with self._lock:
+            return self._get_locked(key, vault_path, model, storage_dir)
+
+    def _get_locked(self, key: str, vault_path: Path, model: str, storage_dir: Path) -> SynthesisClient:
         if key in self.cache:
             # Cache HIT - move to end (mark as recently used)
             self.cache.move_to_end(key)
@@ -108,14 +117,16 @@ class ClientCache:
         """
         key = self._make_key(vault_path, model)
 
-        if key in self.cache:
-            del self.cache[key]
-            logger.info(f"Cache INVALIDATE: {key}")
+        with self._lock:
+            if key in self.cache:
+                del self.cache[key]
+                logger.info(f"Cache INVALIDATE: {key}")
 
     def clear(self) -> None:
         """Clear entire cache, removing all clients."""
-        count = len(self.cache)
-        self.cache.clear()
+        with self._lock:
+            count = len(self.cache)
+            self.cache.clear()
         logger.info(f"Cache CLEARED: Removed {count} client(s)")
 
     def get_stats(self) -> Dict[str, Any]:
@@ -136,7 +147,9 @@ class ClientCache:
         """
         cached_vaults = []
 
-        for key in self.cache.keys():
+        with self._lock:
+            keys = list(self.cache.keys())
+        for key in keys:
             vault_path, model = self._parse_key(key)
             cached_vaults.append({
                 "vault": vault_path,

@@ -7,6 +7,7 @@ sentence-transformer model in memory.
 """
 import logging
 import re
+import threading
 import numpy as np
 from datetime import datetime, date
 from pathlib import Path
@@ -259,6 +260,8 @@ class SynthesisClient:
         self.vault_name = vault_path.name
         self.model_name = model
         self.storage_dir = storage_dir
+        # Held for the length of a server reindex, so two never run at once
+        self.reindex_lock = threading.Lock()
 
         logger.info(f"Initializing engine: vault={vault_path}, model={model}")
 

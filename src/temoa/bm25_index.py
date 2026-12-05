@@ -13,6 +13,7 @@ import logging
 import os
 import pickle
 import re
+import threading
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 from rank_bm25 import BM25Okapi
@@ -46,6 +47,9 @@ class BM25Index:
 
         self.bm25: Optional[BM25Okapi] = None
         self.documents: List[Dict[str, Any]] = []
+        # Guards loading and swapping bm25/documents, so a search on one
+        # server thread never pairs one index's scores with another's documents
+        self._lock = threading.RLock()
         # (mtime_ns, size) of both files when last loaded or saved; a long-lived
         # process (the server) reloads when this no longer matches the disk
         self._loaded_stamp: Optional[tuple] = None
@@ -87,9 +91,6 @@ class BM25Index:
 
         logger.info(f"Building BM25 index for {len(documents)} documents...")
 
-        # Store document metadata
-        self.documents = documents
-
         # Tokenize all documents
         corpus = []
         for doc in documents:
@@ -125,8 +126,10 @@ class BM25Index:
             tokens = self.tokenize(text)
             corpus.append(tokens)
 
-        # Build BM25 index
-        self.bm25 = BM25Okapi(corpus)
+        # Build BM25 index; swap scores and documents in together
+        bm25 = BM25Okapi(corpus)
+        with self._lock:
+            self.bm25, self.documents = bm25, documents
 
         # Save to disk
         self.save()
@@ -159,12 +162,15 @@ class BM25Index:
         Returns:
             List of results with BM25 scores
         """
-        if self.bm25 is None:
-            if not self.load():
-                logger.warning("No BM25 index available")
-                return []
-        else:
-            self.reload_if_changed()
+        with self._lock:
+            if self.bm25 is None:
+                if not self.load():
+                    logger.warning("No BM25 index available")
+                    return []
+            else:
+                self.reload_if_changed()
+            # One consistent pair for this search, even if a reload follows
+            bm25, documents = self.bm25, self.documents
 
         # Tokenize query
         query_tokens = self.tokenize(query)
@@ -174,7 +180,7 @@ class BM25Index:
             return []
 
         # Get BM25 scores for all documents
-        scores = self.bm25.get_scores(query_tokens)
+        scores = bm25.get_scores(query_tokens)
 
         # NEW: Apply file filter if provided
         allowed_paths_set = None
@@ -188,12 +194,12 @@ class BM25Index:
         for idx, score in enumerate(scores):
             # Apply file filter first (before min_score check for efficiency)
             if allowed_paths_set is not None:
-                doc_path = self.documents[idx].get('relative_path')
+                doc_path = documents[idx].get('relative_path')
                 if doc_path not in allowed_paths_set:
                     continue  # Skip this document
 
             if score > min_score:
-                result = self.documents[idx].copy()
+                result = documents[idx].copy()
                 base_score = float(score)
 
                 # Apply tag boost on exact token-to-tag match only.
@@ -298,7 +304,8 @@ class BM25Index:
             logger.warning("BM25 index files changed during load or disagree; keeping current index")
             return False
 
-        self.bm25, self.documents, self._loaded_stamp = bm25, documents, stamp
+        with self._lock:
+            self.bm25, self.documents, self._loaded_stamp = bm25, documents, stamp
         logger.info(f"BM25 index loaded: {len(self.documents)} documents")
         return True
 
@@ -312,9 +319,10 @@ class BM25Index:
             if file_path.exists():
                 file_path.unlink()
 
-        self.bm25 = None
-        self.documents = []
-        self._loaded_stamp = None
+        with self._lock:
+            self.bm25 = None
+            self.documents = []
+            self._loaded_stamp = None
 
         logger.info("BM25 index cleared")
 

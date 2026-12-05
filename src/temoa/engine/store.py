@@ -4,6 +4,7 @@ Embedding storage and persistence for the Synthesis Project.
 import json
 import logging
 import os
+import threading
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Any, Tuple
@@ -35,6 +36,10 @@ class EmbeddingStore:
         # (stamp, (embeddings, metadata, index_info)) of the last index that
         # loaded; None until one has, and after a save or a clear
         self._index: Optional[tuple] = None
+        # Guards _index: a server thread checks, loads and replaces it while
+        # another saves. The arrays are replaced, never changed in place, so a
+        # search keeps the snapshot it got after the lock is released.
+        self._lock = threading.Lock()
         
         logger.info(f"EmbeddingStore initialized at: {self.storage_dir}")
     
@@ -107,7 +112,8 @@ class EmbeddingStore:
             raise
 
         # The next load reads the new files instead of serving the old index
-        self._index = None
+        with self._lock:
+            self._index = None
 
         logger.info(f"Saved {len(embeddings)} embeddings to {self.storage_dir}")
     
@@ -123,6 +129,10 @@ class EmbeddingStore:
             Tuple of (embeddings_array, metadata_list, index_info)
             Returns (None, None, None) if no saved data exists
         """
+        with self._lock:
+            return self._load_locked()
+
+    def _load_locked(self) -> Tuple[Optional[np.ndarray], Optional[List[Dict]], Optional[Dict]]:
         stamp = self._stamp()
         if stamp is None:
             logger.info("No saved embeddings found")
@@ -215,7 +225,8 @@ class EmbeddingStore:
         for file_path in [self.embeddings_file, self.metadata_file, self.index_file]:
             if file_path.exists():
                 file_path.unlink()
-        self._index = None
+        with self._lock:
+            self._index = None
         logger.info("Cleared all stored embeddings")
     
     def backup(self, backup_name: str = None) -> Path:
