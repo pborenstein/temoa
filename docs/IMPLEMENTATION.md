@@ -109,7 +109,8 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Drop multi-vault: one vault per server, `--vault PATH` on local CLI commands — DEC-114
 - [x] Description snippets only for returned notes; 1002 hybrid median 1.93 s to 0.81 s, ranks unchanged — DEC-115
 - [ ] Empty description when the snippet's only period falls in its first half (kept in DEC-115 to compare ranks)
-- [ ] Review Priority 2, the rest: metadata-mask pre-filters (step 8 of MODERNIZATION.md); stdlib `sqlite3` for the log; hybrid's second query embedding and per-hit metadata scan
+- [x] Hybrid embeds the query once and finds BM25-only notes in one metadata pass; 1002 hybrid median 0.85 s to 0.51 s, ranks unchanged
+- [ ] Review Priority 2, the rest: metadata-mask pre-filters (step 8 of MODERNIZATION.md); stdlib `sqlite3` for the log
 - [ ] `temoa index` prints chunk count as "Files indexed"
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)

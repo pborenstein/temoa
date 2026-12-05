@@ -312,7 +312,8 @@ class SynthesisClient:
         self,
         query: str,
         limit: Optional[int] = None,
-        file_filter: Optional[List[str]] = None
+        file_filter: Optional[List[str]] = None,
+        query_embedding: Optional[np.ndarray] = None,
     ) -> Dict[str, Any]:
         """
         Perform semantic search using loaded model.
@@ -360,7 +361,8 @@ class SynthesisClient:
             results = self.pipeline.find_similar(
                 query,
                 top_k=top_k,
-                file_filter=file_filter
+                file_filter=file_filter,
+                query_embedding=query_embedding,
             )
 
             if not results:
@@ -539,8 +541,11 @@ class SynthesisClient:
             semantic_results = []
             bm25_results = []
 
-            # Semantic search
-            semantic_data = self.search(query, limit=fetch_limit, file_filter=file_filter)
+            # Semantic search. The query is embedded once, here, and reused
+            # below to score BM25-only hits
+            query_embedding = self.pipeline.engine.embed_text(query)
+            semantic_data = self.search(query, limit=fetch_limit, file_filter=file_filter,
+                                        query_embedding=query_embedding)
             semantic_results = semantic_data.get('results', [])
             logger.debug(f"Semantic search found {len(semantic_results)} results")
 
@@ -595,63 +600,43 @@ class SynthesisClient:
             # Re-sort by RRF score
             merged_results.sort(key=lambda x: x.get('rrf_score', 0), reverse=True)
 
-            # Enrich merged results with individual scores for debugging
-            # First, calculate query embedding once for BM25-only results
-            query_embedding = None
+            # Each result gets both scores. A BM25-only hit gets its semantic
+            # similarity from its note's first chunk, found in one pass over
+            # the metadata for all of them
+            semantic_by_path = {}
+            for r in semantic_results:
+                semantic_by_path.setdefault(r.get('relative_path'), r)
+            bm25_by_path = {}
+            for r in bm25_results:
+                bm25_by_path.setdefault(r.get('relative_path'), r)
+
+            bm25_only = {r.get('relative_path') for r in merged_results} - semantic_by_path.keys()
+            first_index = {}
             embeddings_array = None
-            metadata_list = None
-
-            try:
-                for result in merged_results:
-                    path = result.get('relative_path')
-
-                    # Find this result in semantic results
-                    semantic_match = next((r for r in semantic_results if r.get('relative_path') == path), None)
-                    if semantic_match:
-                        result['similarity_score'] = semantic_match.get('similarity_score', 0.0)
-                    else:
-                        # BM25-only result: calculate ACTUAL semantic similarity
-                        # Load embeddings on-demand if needed
-                        if query_embedding is None:
-                            query_embedding = self.pipeline.engine.embed_text(query)
-                            embeddings_array, metadata_list, _ = self.pipeline.store.load_embeddings()
-
-                        # Find this document's embedding by path
-                        if embeddings_array is not None and metadata_list is not None:
-                            doc_idx = None
-                            for idx, meta in enumerate(metadata_list):
-                                if meta.get('relative_path') == path:
-                                    doc_idx = idx
-                                    break
-
-                            if doc_idx is not None:
-                                # Calculate actual cosine similarity
-                                doc_embedding = embeddings_array[doc_idx]
-                                similarity = self.pipeline.engine.similarity(query_embedding, doc_embedding)
-                                result['similarity_score'] = float(similarity)
-                            else:
-                                # Document not in embeddings (shouldn't happen)
-                                result['similarity_score'] = 0.0
-                        else:
-                            # No embeddings loaded (shouldn't happen in hybrid mode)
-                            result['similarity_score'] = 0.0
-
-                    # Find this result in BM25 results
-                    bm25_match = next((r for r in bm25_results if r.get('relative_path') == path), None)
-                    if bm25_match:
-                        result['bm25_score'] = bm25_match.get('bm25_score', 0.0)
-                    else:
-                        # Semantic-only result: set bm25_score to 0.0
-                        result['bm25_score'] = 0.0
-
-            finally:
-                # Explicit cleanup for large arrays to aid garbage collection
-                if embeddings_array is not None:
-                    del embeddings_array
+            if bm25_only:
+                embeddings_array, metadata_list, _ = self.pipeline.store.load_embeddings()
                 if metadata_list is not None:
-                    del metadata_list
-                if query_embedding is not None:
-                    del query_embedding
+                    for idx, meta in enumerate(metadata_list):
+                        path = meta.get('relative_path')
+                        if path in bm25_only and path not in first_index:
+                            first_index[path] = idx
+                            if len(first_index) == len(bm25_only):
+                                break
+
+            for result in merged_results:
+                path = result.get('relative_path')
+                semantic_match = semantic_by_path.get(path)
+                if semantic_match is not None:
+                    result['similarity_score'] = semantic_match.get('similarity_score', 0.0)
+                elif embeddings_array is not None and path in first_index:
+                    similarity = self.pipeline.engine.similarity(query_embedding, embeddings_array[first_index[path]])
+                    result['similarity_score'] = float(similarity)
+                else:
+                    # Not in the embedding index (shouldn't happen)
+                    result['similarity_score'] = 0.0
+
+                bm25_match = bm25_by_path.get(path)
+                result['bm25_score'] = bm25_match.get('bm25_score', 0.0) if bm25_match is not None else 0.0
 
             logger.debug(f"Hybrid search merged {len(merged_results)} results (before dedup)")
 

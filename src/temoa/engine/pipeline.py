@@ -204,7 +204,8 @@ class EmbeddingPipeline:
         self,
         query_text: str,
         top_k: int = 10,
-        file_filter: Optional[List[str]] = None
+        file_filter: Optional[List[str]] = None,
+        query_embedding: Optional[np.ndarray] = None,
     ) -> List[Dict]:
         """Find content similar to query text.
 
@@ -213,6 +214,8 @@ class EmbeddingPipeline:
             top_k: Number of results to return
             file_filter: Optional list of relative paths to search.
                         If provided, only search these files.
+            query_embedding: query_text already embedded (hybrid search
+                        embeds it once for both of its uses)
 
         Returns:
             List of result dicts with similarity scores and metadata
@@ -243,7 +246,8 @@ class EmbeddingPipeline:
             embeddings = embeddings[filtered_indices]
             metadata = [metadata[i] for i in filtered_indices]
 
-        query_embedding = self.engine.embed_text(query_text)
+        if query_embedding is None:
+            query_embedding = self.engine.embed_text(query_text)
 
         # Score every entry, then keep the best-scoring chunk per file so
         # top_k counts distinct notes rather than chunks.
