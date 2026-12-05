@@ -16,13 +16,16 @@ logger = logging.getLogger(__name__)
 class EmbeddingStore:
     """Handles storage and retrieval of embeddings with metadata."""
     
-    def __init__(self, storage_dir: Path):
+    def __init__(self, storage_dir: Path, vault_path: Optional[Path] = None):
         """Initialize embedding store.
         
         Args:
             storage_dir: Directory to store embeddings and metadata
+            vault_path: Vault the index belongs to; each save records it in
+                index.json for the vault-mismatch check and /vaults
         """
         self.storage_dir = Path(storage_dir)
+        self.vault_path = Path(vault_path).expanduser().resolve() if vault_path else None
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         
         self.embeddings_file = self.storage_dir / "embeddings.npy"
@@ -71,6 +74,9 @@ class EmbeddingStore:
                 "metadata": str(self.metadata_file.name)
             }
         }
+        if self.vault_path is not None:
+            index_data["vault_path"] = str(self.vault_path)
+            index_data["vault_name"] = self.vault_path.name
 
         # Write all three files to temp names first, then swap into place with
         # os.replace so concurrent readers never see half-written JSON or npy

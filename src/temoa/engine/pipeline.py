@@ -39,17 +39,12 @@ class EmbeddingPipeline:
             available_models = list(ModelRegistry.list_models().keys())
             raise ValueError(f"Unknown model '{model_name}'. Available models: {available_models}")
         
-        # Use model-specific storage for non-default models
-        if model_name == ModelRegistry.FALLBACK_DEFAULT_MODEL:
-            # Default model uses base storage directory for backward compatibility
-            actual_storage_dir = self.base_storage_dir
-        else:
-            # Other models get their own subdirectory
-            actual_storage_dir = self.base_storage_dir / model_name
+        from ..storage import model_storage_dir
+        actual_storage_dir = model_storage_dir(self.base_storage_dir, model_name)
         
         self.engine = EmbeddingEngine(model_name)
         self.reader = VaultReader(vault_root)
-        self.store = EmbeddingStore(actual_storage_dir)
+        self.store = EmbeddingStore(actual_storage_dir, vault_path=vault_root)
         
         logger.info(f"Pipeline initialized: {vault_root} -> {actual_storage_dir} (model: {model_name})")
 

@@ -91,7 +91,7 @@ async def lifespan(app: FastAPI):
         )
         client_cache.get(
             vault_path=default_vault_path,
-            model=config.default_model,
+            model=default_vault.get("model") or config.default_model,
             storage_dir=default_storage_dir,
         )
         logger.info("  ✓ Default vault client ready")
@@ -121,7 +121,7 @@ async def lifespan(app: FastAPI):
         logger.info("=" * 60)
         logger.info("Temoa server ready")
         logger.info(f"  Vault:  {config.vault_path}")
-        logger.info(f"  Model:  {config.default_model}")
+        logger.info(f"  Model:  {default_vault.get('model') or config.default_model}")
         logger.info(f"  Server: http://{config.server_host}:{config.server_port}")
         logger.info("=" * 60)
 
@@ -186,7 +186,7 @@ async def health(request: Request, vault: Optional[str] = None):
         return JSONResponse(content={
             "status": "healthy",
             "synthesis": "connected",
-            "model": config.default_model,
+            "model": synthesis.model_name,
             "vault": str(vault_path),
             "vault_name": vault_name,
             "files_indexed": stats.get("total_files") or stats.get("file_count", 0),
@@ -208,7 +208,7 @@ async def list_vaults(request: Request):
     for vc in config.get_all_vaults():
         vault_path = Path(vc["path"]).expanduser().resolve()
         storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
-        metadata = get_vault_metadata(storage_dir, config.default_model)
+        metadata = get_vault_metadata(storage_dir, vc.get("model") or config.default_model)
         vaults.append({
             "name": vc["name"],
             "path": str(vault_path),
@@ -295,10 +295,10 @@ async def reindex(
 
         # Re-inject vault_path into index.json (Synthesis overwrites it on full reindex)
         storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
-        validate_storage_safe(storage_dir, vault_path, "reindex", model=config.default_model)
+        validate_storage_safe(storage_dir, vault_path, "reindex", model=synthesis.model_name)
 
         # Invalidate cache so next request loads fresh embeddings
-        client_cache.invalidate(vault_path, config.default_model)
+        client_cache.invalidate(vault_path, synthesis.model_name)
 
         result["vault"] = {"name": vault_name, "path": str(vault_path)}
         return JSONResponse(content=result)

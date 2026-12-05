@@ -1,11 +1,12 @@
 """Storage utilities for multi-vault support"""
 import json
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Dict, Any
 from datetime import datetime
 
-from .config import ConfigError
+from .config import Config, ConfigError
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,55 @@ def derive_storage_dir(
         return vault_abs / ".temoa"
 
 
+def model_storage_dir(storage_dir: Path, model: str) -> Path:
+    """Where a model's index lives: the fallback default model directly in
+    storage_dir (the original layout), every other model in storage_dir/<model>/."""
+    from .engine.models import ModelRegistry
+    if model == ModelRegistry.FALLBACK_DEFAULT_MODEL:
+        return Path(storage_dir)
+    return Path(storage_dir) / model
+
+
+@dataclass
+class VaultTarget:
+    """A vault resolved from a name, a path, or the config default."""
+    path: Path
+    storage_dir: Path
+    name: str
+    model: str
+    config: Optional[Dict[str, Any]]
+
+
+def resolve_vault(config: Config, identifier: Optional[str] = None) -> VaultTarget:
+    """Resolve a vault by configured name or by path; None means the default vault.
+
+    A path that matches no configured vault is still usable: it gets the
+    default model and an index in <vault>/.temoa/.
+
+    Raises:
+        ConfigError: if the identifier is neither a configured vault nor an existing directory
+    """
+    if identifier is None:
+        vault_config = config.get_default_vault()
+    else:
+        vault_config = config.find_vault(identifier)
+
+    if vault_config is not None:
+        path = Path(vault_config["path"]).expanduser().resolve()
+        name = vault_config["name"]
+        model = vault_config.get("model") or config.default_model
+    else:
+        path = Path(identifier).expanduser().resolve()
+        if not path.is_dir():
+            names = ", ".join(v["name"] for v in config.get_all_vaults())
+            raise ConfigError(f"no vault named or at {identifier!r} (configured: {names})")
+        name = str(path)
+        model = config.default_model
+
+    storage_dir = derive_storage_dir(path, config.vault_path, config.storage_dir)
+    return VaultTarget(path=path, storage_dir=storage_dir, name=name, model=model, config=vault_config)
+
+
 def validate_storage_safe(
     storage_dir: Path,
     vault_path: Path,
@@ -59,8 +109,8 @@ def validate_storage_safe(
         vault_path: Vault being operated on
         operation: Operation name (for error messages)
         force: If True, skip validation (dangerous!)
-        model: Model name used for indexing; when provided, looks for index
-               at storage_dir/model/index.json (the actual Synthesis layout)
+        model: Model name used for indexing; when provided, looks for the
+               index in that model's directory (see model_storage_dir)
 
     Raises:
         ConfigError: If vault mismatch detected and force=False
@@ -69,8 +119,7 @@ def validate_storage_safe(
         logger.warning(f"⚠️  Force mode: Skipping vault validation for {operation}")
         return
 
-    # Synthesis stores indexes in model-specific subdirectory
-    index_file = (storage_dir / model / "index.json") if model else (storage_dir / "index.json")
+    index_file = (model_storage_dir(storage_dir, model) if model else Path(storage_dir)) / "index.json"
 
     if not index_file.exists():
         # No index yet - safe to proceed
@@ -163,13 +212,12 @@ def get_vault_metadata(storage_dir: Path, model: str) -> Optional[Dict[str, Any]
 
     Args:
         storage_dir: Base storage directory (e.g., .temoa/)
-        model: Model name (Synthesis stores in storage_dir/model/)
+        model: Model name (see model_storage_dir)
 
     Returns:
         Dict with vault metadata if index exists, None otherwise
     """
-    # Synthesis stores indexes in model-specific subdirectory
-    index_file = storage_dir / model / "index.json"
+    index_file = model_storage_dir(storage_dir, model) / "index.json"
 
     if not index_file.exists():
         return None

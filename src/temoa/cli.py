@@ -114,6 +114,16 @@ def _split_repeated(values):
     return [v.strip() for raw in values for v in raw.split(",") if v.strip()]
 
 
+def _resolve_vault(config, vault):
+    """--vault (a configured name or a path; None for the default) as a VaultTarget."""
+    from .exceptions import ConfigError
+    from .storage import resolve_vault
+    try:
+        return resolve_vault(config, vault)
+    except ConfigError as e:
+        raise click.BadParameter(str(e), param_hint="--vault")
+
+
 @main.command()
 @click.argument('query')
 @click.option('--limit', '-n', default=10, type=int, help='Number of results (default: 10)')
@@ -136,7 +146,7 @@ def _split_repeated(values):
 @click.option('--json', 'output_json', is_flag=True, help='Output as JSON')
 @click.option('--local', is_flag=True, help='Search in this process; skip the warm server (also TEMOA_NO_SERVER=1)')
 @click.option('--session', default=None, help='Session id for the search log (default: TEMOA_SESSION, then CLAUDE_CODE_SESSION_ID)')
-@click.option('--vault', default=None, type=click.Path(exists=True), help='Vault path (default: from config)')
+@click.option('--vault', default=None, help='Vault name or path (default: from config)')
 def search(query, limit, min_score, include_types, exclude_types, include_paths, exclude_paths,
            include_files, exclude_files, include_tags, exclude_tags, include_props, exclude_props, hybrid, rerank, expand_query, time_boost, bm25_only, output_json, local, session, vault):
     """Search the vault by meaning.
@@ -159,22 +169,12 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
     """
     from .config import Config
     from .synthesis import SynthesisClient
-    from .storage import derive_storage_dir
     from .search_core import SearchOptions, run_search
     from .server_client import ServerUnavailable, search_via_server, server_disabled
 
     config = Config()
-
-    if vault:
-        vault_path = Path(vault)
-        storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
-        vault_config = config.find_vault(vault)
-    else:
-        vault_path = config.vault_path
-        storage_dir = config.storage_dir
-        vault_config = config.get_default_vault()
-    vault_model = vault_config.get('model') if vault_config else None
-    vault_name = vault_config["name"] if vault_config else str(vault_path)
+    target = _resolve_vault(config, vault)
+    vault_path, storage_dir, vault_name = target.path, target.storage_dir, target.name
 
     def split_list(raw):
         return [t.strip() for t in raw.split(",") if t.strip()] if raw else []
@@ -204,11 +204,13 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
             include_props=include_props,
             exclude_props=exclude_props,
         )
-        # Warm server first (DEC-105); it logs the searches it answers
+        # Warm server first (DEC-105); it logs the searches it answers.
+        # It knows only configured vaults, so a bare path searches here.
         result_data = None
-        if not local and not server_disabled():
+        if not local and not server_disabled() and target.config is not None:
             try:
-                result_data = search_via_server(config, query, options, vault=vault,
+                result_data = search_via_server(config, query, options,
+                                                vault=target.name if vault else None,
                                                 caller=caller, session=session)
             except ServerUnavailable as e:
                 click.echo(f"temoa: searching locally ({e})", err=True)
@@ -216,7 +218,7 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
         if result_data is None:
             client = SynthesisClient(
                 vault_path=vault_path,
-                model=vault_model or config.default_model,
+                model=target.model,
                 storage_dir=storage_dir
             )
             outcome = run_search(
@@ -292,26 +294,21 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
 
 @main.command()
 @click.option('--json', 'output_json', is_flag=True, help='Output as JSON')
-@click.option('--vault', default=None, type=click.Path(exists=True), help='Vault path (default: from config)')
+@click.option('--vault', default=None, help='Vault name or path (default: from config)')
 def stats(output_json, vault):
     """Show index statistics."""
     from .config import Config
     from .synthesis import SynthesisClient
-    from .storage import derive_storage_dir
 
     config = Config()
 
-    if vault:
-        vault_path = Path(vault)
-        storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
-    else:
-        vault_path = config.vault_path
-        storage_dir = config.storage_dir
+    target = _resolve_vault(config, vault)
+    vault_path, storage_dir = target.path, target.storage_dir
 
     try:
         client = SynthesisClient(
             vault_path=vault_path,
-            model=config.default_model,
+            model=target.model,
             storage_dir=storage_dir
         )
 
@@ -357,7 +354,7 @@ def stats(output_json, vault):
 
 
 @main.command()
-@click.option('--vault', default=None, type=click.Path(exists=True), help='Vault path (default: from config)')
+@click.option('--vault', default=None, help='Vault name or path (default: from config)')
 @click.option('--force', is_flag=True, help='Force overwrite if storage mismatch (DANGER)')
 @click.option('--model', '-m', default=None, help='Embedding model to use (default: from config)')
 @click.option('--enable-chunking/--no-chunking', default=None, help='Chunk large files (default: index.enable_chunking in config, else off)')
@@ -368,24 +365,16 @@ def index(vault, force, model, enable_chunking, chunk_size, chunk_overlap, chunk
     """Build the full embedding index (first-time setup)."""
     from .config import Config
     from .synthesis import SynthesisClient
-    from .storage import derive_storage_dir, validate_storage_safe
+    from .storage import validate_storage_safe
 
     config = Config()
     if enable_chunking is None:
         enable_chunking = bool(config._config.get("index", {}).get("enable_chunking", False))
 
-    if vault:
-        vault_path = Path(vault)
-        storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
-    else:
-        vault_path = config.vault_path
-        storage_dir = config.storage_dir
+    target = _resolve_vault(config, vault)
+    vault_path, storage_dir = target.path, target.storage_dir
 
-    if model:
-        embedding_model = model
-    else:
-        vault_config = config.find_vault(str(vault_path))
-        embedding_model = vault_config.get('model') if vault_config and 'model' in vault_config else config.default_model
+    embedding_model = model or target.model
 
     validate_storage_safe(storage_dir, vault_path, "index", force, model=embedding_model)
 
@@ -429,7 +418,7 @@ def index(vault, force, model, enable_chunking, chunk_size, chunk_overlap, chunk
 
 
 @main.command()
-@click.option('--vault', default=None, type=click.Path(exists=True), help='Vault path (default: from config)')
+@click.option('--vault', default=None, help='Vault name or path (default: from config)')
 @click.option('--force', is_flag=True, help='Force overwrite if storage mismatch (DANGER)')
 @click.option('--model', '-m', default=None, help='Embedding model to use (default: from config)')
 @click.option('--enable-chunking/--no-chunking', default=None, help='Chunk large files (default: index.enable_chunking in config, else off)')
@@ -441,24 +430,16 @@ def reindex(vault, force, model, enable_chunking, chunk_size, chunk_overlap, chu
     """Update the index incrementally (new and modified files only)."""
     from .config import Config
     from .synthesis import SynthesisClient
-    from .storage import derive_storage_dir, validate_storage_safe
+    from .storage import validate_storage_safe
 
     config = Config()
     if enable_chunking is None:
         enable_chunking = bool(config._config.get("index", {}).get("enable_chunking", False))
 
-    if vault:
-        vault_path = Path(vault)
-        storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
-    else:
-        vault_path = config.vault_path
-        storage_dir = config.storage_dir
+    target = _resolve_vault(config, vault)
+    vault_path, storage_dir = target.path, target.storage_dir
 
-    if model:
-        embedding_model = model
-    else:
-        vault_config = config.find_vault(str(vault_path))
-        embedding_model = vault_config.get('model') if vault_config and 'model' in vault_config else config.default_model
+    embedding_model = model or target.model
 
     validate_storage_safe(storage_dir, vault_path, "reindex", force, model=embedding_model)
 
@@ -728,7 +709,7 @@ def review_record(dry_run):
               help="How the --missed paths were found (default: grep)")
 @click.option("--judge", "judge_name", default="agent", help="Who is judging (default: agent; use philip for human judgments)")
 @click.option("--session", default=None, help="Session id (default: TEMOA_SESSION, then CLAUDE_CODE_SESSION_ID)")
-@click.option("--vault", default=None, type=click.Path(exists=True), help="Vault path (default: from config)")
+@click.option("--vault", default=None, help="Vault name or path (default: from config)")
 @click.option("--json", "output_json", is_flag=True, help="Output as JSON")
 def judge(search_id, used, irrelevant, missed, found_by, judge_name, session, vault, output_json):
     """Record which results of a search helped.
@@ -746,18 +727,13 @@ def judge(search_id, used, irrelevant, missed, found_by, judge_name, session, va
     import os
     from .config import Config
     from .search_log import SearchLog, search_log_path
-    from .storage import derive_storage_dir
 
     if not (used or irrelevant or missed):
         raise click.UsageError("give at least one of --used, --irrelevant, --missed")
 
     config = Config()
-    if vault:
-        vault_path = Path(vault)
-        storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
-    else:
-        vault_path = config.vault_path
-        storage_dir = config.storage_dir
+    target = _resolve_vault(config, vault)
+    vault_path, storage_dir = target.path, target.storage_dir
     session = session or os.environ.get("TEMOA_SESSION") or os.environ.get("CLAUDE_CODE_SESSION_ID") or None
 
     log_path = search_log_path(storage_dir)
@@ -834,7 +810,7 @@ def judge(search_id, used, irrelevant, missed, found_by, judge_name, session, va
 @click.option("--time-boost/--no-time-boost", "time_boost", default=True, help="Recency boost (default: on)")
 @click.option("--judge", "judges", multiple=True, help="Use only this judge's verdicts (agent, harvest, philip, claude); repeatable")
 @click.option("--detail", is_flag=True, help="Show the rank of every relevant path, per search")
-@click.option("--vault", default=None, type=click.Path(exists=True), help="Vault path (default: from config)")
+@click.option("--vault", default=None, help="Vault name or path (default: from config)")
 @click.option("--json", "output_json", is_flag=True, help="Output as JSON")
 def eval_cmd(mode, pools, rerank, rerank_texts, time_boost, judges, detail, vault, output_json):
     """Replay judged searches and score how Temoa ranks the relevant notes.
@@ -855,20 +831,11 @@ def eval_cmd(mode, pools, rerank, rerank_texts, time_boost, judges, detail, vaul
     from .evaluation import K, ConfigScore, EvalConfig, score_query
     from .search_core import SearchOptions, SearchServices, build_time_scorer, run_search
     from .search_log import SearchLog, search_log_path
-    from .storage import derive_storage_dir
     from .synthesis import SynthesisClient
 
     config = Config()
-    if vault:
-        vault_path = Path(vault)
-        storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
-        vault_config = config.find_vault(vault)
-    else:
-        vault_path = config.vault_path
-        storage_dir = config.storage_dir
-        vault_config = config.get_default_vault()
-    vault_name = vault_config["name"] if vault_config else str(vault_path)
-    vault_model = (vault_config.get("model") if vault_config else None) or config.default_model
+    target = _resolve_vault(config, vault)
+    vault_path, storage_dir, vault_name, vault_model = target.path, target.storage_dir, target.name, target.model
     vault_root = Path(vault_path).expanduser().resolve()
 
     log_path = search_log_path(storage_dir)
@@ -936,7 +903,7 @@ def eval_cmd(mode, pools, rerank, rerank_texts, time_boost, judges, detail, vaul
 
 
 @main.command("log")
-@click.option("--vault", default=None, type=click.Path(exists=True), help="Vault path (default: from config)")
+@click.option("--vault", default=None, help="Vault name or path (default: from config)")
 @click.option("--recent", "-n", default=20, type=int, help="Show N most recent searches (default: 20)")
 @click.option("--stats", "show_stats", is_flag=True, help="Show aggregate stats instead of recent searches")
 @click.option("--detail", is_flag=True, help="Show ranked result paths for each search")
@@ -956,16 +923,11 @@ def log(vault, recent, show_stats, detail, session, output_json):
     import asyncio
     from .config import Config
     from .search_log import SearchLog, search_log_path
-    from .storage import derive_storage_dir
 
     config = Config()
 
-    if vault:
-        vault_path = Path(vault)
-        storage_dir = derive_storage_dir(vault_path, config.vault_path, config.storage_dir)
-    else:
-        vault_path = config.vault_path
-        storage_dir = config.storage_dir
+    target = _resolve_vault(config, vault)
+    vault_path, storage_dir = target.path, target.storage_dir
 
     log_path = search_log_path(storage_dir)
     if not log_path.exists():

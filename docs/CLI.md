@@ -18,7 +18,7 @@
 | `temoa config` | Show the loaded configuration |
 | `temoa vaults` | List configured vaults and their models |
 
-Every command that reads a vault, except `temoa review`, takes `--vault PATH`; without it, the default vault from the config is used.
+Every command that reads a vault, except `temoa review`, takes `--vault`: a configured vault's name (`--vault amoxtli`) or a path. Without it, the default vault from the config is used. A configured vault uses its own `model`; a path that matches no configured vault uses `default_model`, keeps its index in `<vault>/.temoa/`, and is searched in-process (the server knows only configured vaults).
 
 ## temoa search
 
@@ -72,7 +72,7 @@ Daily notes are included unless excluded with `--exclude-type daily` or `--exclu
 | `--json` | Print the full response as JSON (see below) |
 | `--local` | Search in this process; do not contact the server |
 | `--session ID` | Session id to record in the search log |
-| `--vault PATH` | Search another configured vault |
+| `--vault NAME\|PATH` | Search another vault, by configured name or path |
 
 Text output starts with a header line that names the query, the mode and the search id, and a line with the `temoa judge` command for this search, then lists each result's title, vault-relative path, score, description and tags. The judge line is there because agents run `temoa search` directly, without the skill that asks for judgments:
 

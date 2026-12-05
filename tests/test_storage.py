@@ -5,9 +5,11 @@ from pathlib import Path
 from temoa.storage import (
     derive_storage_dir,
     validate_storage_safe,
-    get_vault_metadata
+    get_vault_metadata,
+    model_storage_dir,
+    resolve_vault,
 )
-from temoa.config import ConfigError
+from temoa.config import Config, ConfigError
 
 
 class TestDeriveStorageDir:
@@ -251,3 +253,85 @@ class TestGetVaultMetadata:
         metadata = get_vault_metadata(storage, "all-mpnet-base-v2")
 
         assert metadata is None
+
+
+class TestModelStorageDir:
+    """The fallback default model lives in storage_dir; others in a subdirectory"""
+
+    def test_fallback_default_model_in_base_dir(self, tmp_path):
+        assert model_storage_dir(tmp_path, "all-MiniLM-L6-v2") == tmp_path
+
+    def test_other_model_in_subdir(self, tmp_path):
+        assert model_storage_dir(tmp_path, "all-mpnet-base-v2") == tmp_path / "all-mpnet-base-v2"
+
+    def test_metadata_found_for_fallback_default_model(self, tmp_path):
+        (tmp_path / "index.json").write_text(json.dumps({"vault_path": "/v", "vault_name": "v"}))
+        assert get_vault_metadata(tmp_path, "all-MiniLM-L6-v2") is not None
+
+    def test_mismatch_detected_for_fallback_default_model(self, tmp_path):
+        (tmp_path / "index.json").write_text(json.dumps({"vault_path": str(tmp_path / "other")}))
+        vault = tmp_path / "vault"
+        vault.mkdir()
+        with pytest.raises(ConfigError):
+            validate_storage_safe(tmp_path, vault, "index", model="all-MiniLM-L6-v2")
+
+
+@pytest.fixture
+def two_vault_config(tmp_path):
+    main = tmp_path / "main"
+    other = tmp_path / "other"
+    main.mkdir()
+    other.mkdir()
+    config_file = tmp_path / "config.json"
+    config_file.write_text(json.dumps({
+        "vault_path": str(main),
+        "index_path": str(tmp_path / "idx"),
+        "default_model": "all-mpnet-base-v2",
+        "vaults": [
+            {"name": "Main", "path": str(main), "is_default": True},
+            {"name": "Other", "path": str(other), "model": "all-MiniLM-L6-v2"},
+        ],
+        "server": {"host": "0.0.0.0", "port": 8080},
+        "search": {"default_limit": 10, "max_limit": 50, "timeout": 10},
+    }))
+    return Config(config_file), tmp_path
+
+
+class TestResolveVault:
+    """--vault by configured name, by path, or the default"""
+
+    def test_default_vault(self, two_vault_config):
+        config, tmp = two_vault_config
+        t = resolve_vault(config)
+        assert t.name == "Main"
+        assert t.path == (tmp / "main").resolve()
+        assert t.storage_dir == config.storage_dir
+        assert t.model == "all-mpnet-base-v2"
+
+    def test_by_name_uses_vault_model(self, two_vault_config):
+        config, tmp = two_vault_config
+        t = resolve_vault(config, "other")
+        assert t.name == "Other"
+        assert t.path == (tmp / "other").resolve()
+        assert t.storage_dir == (tmp / "other").resolve() / ".temoa"
+        assert t.model == "all-MiniLM-L6-v2"
+
+    def test_by_path_finds_configured_vault(self, two_vault_config):
+        config, tmp = two_vault_config
+        t = resolve_vault(config, str(tmp / "other"))
+        assert t.name == "Other"
+        assert t.model == "all-MiniLM-L6-v2"
+
+    def test_unconfigured_path(self, two_vault_config):
+        config, tmp = two_vault_config
+        loose = tmp / "loose"
+        loose.mkdir()
+        t = resolve_vault(config, str(loose))
+        assert t.config is None
+        assert t.name == str(loose.resolve())
+        assert t.model == "all-mpnet-base-v2"
+
+    def test_unknown_name_raises(self, two_vault_config):
+        config, _ = two_vault_config
+        with pytest.raises(ConfigError, match="no vault named or at"):
+            resolve_vault(config, "nope")
