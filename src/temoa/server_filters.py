@@ -104,17 +104,29 @@ def has_filters(options) -> bool:
     return any(getattr(options, f, None) for f in FILTER_FIELDS)
 
 
-def prefilter_paths(metadata: list[dict], options) -> list[str]:
-    """Vault-relative paths of the indexed notes that pass every query filter.
+HIDDEN_STATUSES = ("inactive", "hidden")
+
+
+def is_hidden(frontmatter: Optional[dict]) -> bool:
+    """A note whose frontmatter status is inactive or hidden; no frontmatter is visible."""
+    return frontmatter is not None and frontmatter.get("status", "active") in HIDDEN_STATUSES
+
+
+def prefilter_paths(metadata: list[dict], options) -> Optional[list[str]]:
+    """Vault-relative paths of the indexed notes that pass every query filter
+    and the status filter, or None when that is every note.
 
     Runs the same filter functions as the post-retrieval stage, over the
     index metadata (one entry per note; a note's chunks share its
     frontmatter), so retrieval only scores notes that can be returned.
+    Hidden and inactive notes leave every search's pool (DEC-119).
     """
     notes: dict[str, dict] = {}
     for m in metadata:
         notes.setdefault(m.get("relative_path"), m)
-    results = list(notes.values())
+    results = [m for m in notes.values() if not is_hidden(m.get("frontmatter"))]
+    if not has_filters(options):
+        return None if len(results) == len(notes) else [r["relative_path"] for r in results]
     results, _ = filter_by_type(results, options.include_types, options.exclude_types)
     results, _ = filter_by_properties(results, options.include_props, options.exclude_props)
     results, _ = filter_by_tags(results, options.include_tags, options.exclude_tags)

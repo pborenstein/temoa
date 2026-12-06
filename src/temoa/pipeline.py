@@ -189,13 +189,8 @@ class StatusFilterStage:
         return True
 
     def run(self, ctx: SearchContext) -> None:
-        kept = []
-        for result in ctx.results:
-            frontmatter = result.get("frontmatter")
-            if frontmatter is not None:
-                if frontmatter.get("status", "active") in ("inactive", "hidden"):
-                    continue
-            kept.append(result)
+        from .server_filters import is_hidden
+        kept = [r for r in ctx.results if not is_hidden(r.get("frontmatter"))]
         ctx.meta["status_removed"] = len(ctx.results) - len(kept)
         ctx.results = kept
 

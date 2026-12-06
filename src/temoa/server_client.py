@@ -56,7 +56,7 @@ def to_params(query: str, options: SearchOptions,
         params["caller"] = caller
     if session:
         params["session"] = session
-    return {k: (str(v).lower() if isinstance(v, bool) else v) for k, v in params.items()}
+    return {k: (str(v).lower() if isinstance(v, bool) else v) for k, v in params.items() if v is not None}
 
 
 def _http_get(url: str, params: dict, headers: dict):

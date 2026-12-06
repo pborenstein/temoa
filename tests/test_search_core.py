@@ -120,3 +120,21 @@ def test_content_rerank_fills_snippet_from_its_own_read(tmp_path):
                          services=SearchServices(reranker=Reranker()))
     assert seen["a.md"].startswith("A. The start of a.. ")  # title, snippet, raw body
     assert outcome.response["results"][0]["description"] == "The start of a."
+
+
+class WeakMatch(RecordingClient):
+    def search(self, query, limit, file_filter=None):
+        return {"results": [{"relative_path": "a.md", "title": "A", "similarity_score": 0.1,
+                             "description": "d"}]}
+
+
+@pytest.mark.parametrize("extra,kept,reported", [
+    ({}, 0, 0.3),                                         # unfiltered: default cutoff drops it
+    ({"include_files": ["a"]}, 1, 0.0),                   # filtered: rank, don't drop
+    ({"include_files": ["a"], "min_score": 0.3}, 0, 0.3), # an explicit cutoff still applies
+])
+def test_filtered_search_skips_default_min_score(tmp_path, extra, kept, reported):
+    outcome = run_search(WeakMatch(), "q", SearchOptions(limit=5, rerank=False, time_boost=False, **extra),
+                         config=cfg(), vault_path=tmp_path, vault_name="v")
+    assert len(outcome.results) == kept
+    assert outcome.response["min_score"] == reported

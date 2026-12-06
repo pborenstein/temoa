@@ -270,9 +270,12 @@ class Config:
 
     @property
     def hybrid_search_enabled(self) -> bool:
-        """Whether hybrid search (BM25 + semantic) is enabled by default"""
-        # Default to False if not specified for backwards compatibility
-        return self._config.get("search", {}).get("hybrid_enabled", False)
+        """Whether hybrid search (BM25 + semantic) is the default mode.
+
+        Hybrid is the default since DEC-117: on 54 judged searches it found
+        more relevant notes in the top 10 and flooded less than semantic.
+        """
+        return self._config.get("search", {}).get("hybrid_enabled", True)
 
     def __repr__(self) -> str:
         return (

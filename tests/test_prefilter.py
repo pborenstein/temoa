@@ -96,3 +96,21 @@ def test_find_similar_masks_rows(tmp_path):
     assert got == ["b.md", "c.md"]
     assert p.find_similar("q", file_filter=["zzz.md"]) == []
     assert emb.shape == (3, 2)  # not copied or changed
+
+
+HIDDEN_META = META + [
+    {"relative_path": "old/gone.md", "frontmatter": {"type": "rare", "status": "inactive"}},
+    {"relative_path": "old/secret.md", "frontmatter": {"status": "hidden"}},
+    {"relative_path": "old/fine.md", "frontmatter": {"status": "archived"}},
+]
+
+
+def test_hidden_notes_leave_every_pool():
+    unfiltered = prefilter_paths(HIDDEN_META, opts())
+    assert "old/gone.md" not in unfiltered and "old/secret.md" not in unfiltered
+    assert "old/fine.md" in unfiltered and "notes/plain.txt" in unfiltered
+    assert prefilter_paths(HIDDEN_META, opts(include_types=["rare"])) == ["Reference/rare.md"]
+
+
+def test_no_hidden_notes_no_restriction():
+    assert prefilter_paths(META, opts()) is None

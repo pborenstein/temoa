@@ -30,7 +30,7 @@ temoa search "query" [OPTIONS]
 | Option | Default | Effect |
 |:-------|:--------|:-------|
 | `-n`, `--limit N` | 10 | Return at most N results |
-| `-s`, `--min-score F` | 0.3 | Drop semantic results below similarity F. Ignored in hybrid and BM25 modes |
+| `-s`, `--min-score F` | 0.3, or 0 with a filter | Drop semantic results below similarity F. Ignored in hybrid and BM25 modes |
 | `--rerank` / `--no-rerank` | rerank | Reorder with the cross-encoder |
 | `--time-boost` / `--no-time-boost` | boost | Nudge recent notes up: at most +0.2 on the cross-encoder score, or +20% without reranking; halves every 90 days |
 | `--expand` / `--no-expand` | no expand | Add TF-IDF terms to queries under three words |
@@ -39,13 +39,13 @@ temoa search "query" [OPTIONS]
 
 | Option | Effect |
 |:-------|:-------|
-| (none) | Semantic search, unless the config sets `search.hybrid_enabled` |
-| `--hybrid` | Semantic and BM25 keyword results merged by reciprocal rank fusion. Better for names and exact terms |
-| `--bm25-only` | Keyword search only. Applies the query filters, and skips `min_score`, the status filter, reranking and time boost |
+| (none) or `--hybrid` | Hybrid: semantic and BM25 keyword results merged by reciprocal rank fusion. The default (DEC-117); set `search.hybrid_enabled: false` to change it |
+| `--semantic` | Semantic results only |
+| `--bm25-only` | Keyword search only. Applies the query filters and the status filter, and skips `min_score`, reranking and time boost |
 
 ### Filters
 
-Every option below runs before retrieval, on the index metadata, so only notes that pass are searched and a rare type or tag still fills the page (DEC-116). A narrow filter can still come back short: `--min-score` (0.3 by default) drops weak matches afterwards. Lower it with `--min-score 0` when a filtered search returns nothing.
+Every option below runs before retrieval, on the index metadata, so only notes that pass are searched and a rare type or tag still fills the page (DEC-116). A filtered search skips the default `min_score` cutoff, so a narrow filter returns its notes ranked even when they all score low (DEC-118); an explicit `--min-score` still applies.
 
 | Option | Runs | Keeps or drops |
 |:-------|:-----|:---------------|
@@ -96,7 +96,7 @@ Once you know what helped, record it: temoa judge 635 --used PATH --irrelevant P
 | `search_mode` | `semantic`, `hybrid`, `bm25`, or `semantic (hybrid fallback)` |
 | `model` | Embedding model of the vault |
 | `vault` | `name` and `path` of the vault searched |
-| `min_score` | Threshold applied in semantic mode |
+| `min_score` | Threshold this search used in semantic mode: 0.3, 0 for a filtered search, or the `--min-score` given |
 | `filtered_count` | Results removed `by_score`, `by_status`, `by_query_filter`, and `total_removed` |
 | `served_by` | `server` or `local` |
 | `log_id` | Row id in the search log; `temoa judge` takes it |

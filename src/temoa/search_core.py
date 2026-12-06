@@ -22,6 +22,9 @@ DEFAULT_CANDIDATE_POOL = 0  # ...and at least search.candidate_pool. Default 0: 
                             # no gain (SEARCH-QUALITY-PLAN Phase 3)
 
 
+DEFAULT_MIN_SCORE = 0.3
+
+
 def candidate_pool(config, limit: int, override: Optional[int] = None) -> int:
     """How many candidates retrieval hands to the filters and the reranker.
 
@@ -37,7 +40,7 @@ def candidate_pool(config, limit: int, override: Optional[int] = None) -> int:
 @dataclass
 class SearchOptions:
     limit: int = 10
-    min_score: float = 0.3
+    min_score: Optional[float] = None    # None: DEFAULT_MIN_SCORE, or 0 when a query filter is set
     hybrid: bool = False
     bm25_only: bool = False
     rerank: bool = True
@@ -125,7 +128,6 @@ def run_search(
         "query": original_query,
         "model": getattr(client, "model_name", None) or config.default_model,
         "vault": {"name": vault_name, "path": str(vault_path)},
-        "min_score": options.min_score,
     }
 
     # Query expansion (not for keyword-only search)
@@ -141,15 +143,23 @@ def run_search(
             if expanded != query:
                 expanded_query = query = expanded
 
-    # Query filters run on the in-memory index metadata before retrieval, so
-    # the candidate pool holds only notes that can be returned (DEC-116)
+    # Query and status filters run on the in-memory index metadata before
+    # retrieval, so the candidate pool holds only notes that can be returned
+    # (DEC-116, DEC-119)
     file_filter = None
     from .server_filters import has_filters, prefilter_paths
-    if has_filters(options):
-        store = getattr(getattr(client, "pipeline", None), "store", None)
-        metadata = store.load_embeddings()[1] if store is not None else None
-        if metadata is not None:
-            file_filter = prefilter_paths(metadata, options)
+    store = getattr(getattr(client, "pipeline", None), "store", None)
+    metadata = store.load_embeddings()[1] if store is not None else None
+    if metadata is not None:
+        file_filter = prefilter_paths(metadata, options)
+
+    # A filtered search has already narrowed to the notes the caller wants:
+    # rank them, don't drop the weak ones (0.3 emptied `type: poem` searches)
+    if options.min_score is not None:
+        min_score = options.min_score
+    else:
+        min_score = 0.0 if has_filters(options) else DEFAULT_MIN_SCORE
+    base["min_score"] = min_score
 
     def finish(response, results, retrieval_ms, stages):
         # Internal text fields stay out of the output: hybrid's BM25 hits carry
@@ -223,7 +233,7 @@ def run_search(
         limit=options.limit,
         search_mode="hybrid" if options.hybrid else "semantic",
         params={
-            "min_score": options.min_score,
+            "min_score": min_score,
             "rerank": options.rerank,
             "rerank_text": options.rerank_text
                 or config._config.get("search", {}).get("rerank_text", "title"),

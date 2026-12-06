@@ -262,7 +262,7 @@ def search(
     request: Request,
     q: str = Query(..., min_length=1, description="Search query"),
     limit: Optional[int] = Query(default=None, ge=1, le=1000),
-    min_score: float = Query(default=0.3, ge=0.0, le=1.0),
+    min_score: Optional[float] = Query(default=None, ge=0.0, le=1.0),
     include_types: Optional[str] = Query(default=None, description='JSON array: ["gleaning","article"]'),
     exclude_types: Optional[str] = Query(default=None, description='JSON array: ["daily"]'),
     include_props: Optional[str] = Query(default=None, description='JSON array: [{"prop":"type","value":"note"}]'),

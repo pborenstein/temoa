@@ -33,7 +33,7 @@ Temoa reads the first config it finds: `$TEMOA_CONFIG_PATH`, `~/.config/temoa/co
   "index_path": null,
   "default_model": "all-mpnet-base-v2",
   "server": {"host": "0.0.0.0", "port": 8080},
-  "search": {"default_limit": 10, "hybrid_enabled": false, "rerank_text": "content"},
+  "search": {"default_limit": 10, "hybrid_enabled": true, "rerank_text": "content"},
   "index": {"enable_chunking": true}
 }
 ```
@@ -53,7 +53,7 @@ Temoa reads the first config it finds: `$TEMOA_CONFIG_PATH`, `~/.config/temoa/co
 | Key | Default | Meaning |
 |:----|:--------|:--------|
 | `index_path` | `<vault>/.temoa` | Where the vault's index and search log live |
-| `search.hybrid_enabled` | `false` | Make hybrid the default mode |
+| `search.hybrid_enabled` | `true` | Hybrid is the default mode; `false` makes semantic the default |
 | `search.rerank_text` | `title` | What the cross-encoder reads: `title`, or `content` (title, description, start of the note) |
 | `search.rerank_text_chars` | 1000 | Characters of note text for `rerank_text: content` |
 | `index.enable_chunking` | `false` | Chunk long notes in `temoa index`, `temoa reindex` and `POST /reindex`; flags override |

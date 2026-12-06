@@ -823,3 +823,63 @@ Strip temoa to a pure search engine:
 
 **See Also**: ARCHITECTURAL-REVIEW-2026-12.md section 4; MODERNIZATION.md step 8; DEC-112
 
+
+## DEC-117: Hybrid Is the Default Search Mode (2026-12-05)
+
+**Status**: Accepted (Philip, 2026-12-05)
+
+**Context**:
+- On 54 judged searches (philip and claude judges), both modes put the right note first in 42 of 53 (one search has no relevant note in the vault)
+- Hybrid found more of the relevant notes in the top 10 (recall@10 0.815 vs 0.765) and flooded less (0-1 vs 4-5 searches)
+- `search.hybrid_enabled` defaulted to `false`, and `--hybrid` had no off switch
+
+**Decision**:
+1. `search.hybrid_enabled` defaults to `true`; a config can still set `false`
+2. The CLI flag becomes `--hybrid/--semantic`, so a single search can ask for either mode
+
+**Consequences**:
+- Every search without a flag, including the warm server's, runs hybrid
+- `temoa eval --mode` still names its modes explicitly and is unaffected
+
+**See Also**: DEC-116
+
+## DEC-118: Filtered Searches Skip the Default min_score (2026-12-05)
+
+**Status**: Accepted
+
+**Context**:
+- Since DEC-116 a filter narrows retrieval to the notes that pass, but semantic mode then dropped everything below `min_score` 0.3. All 6 `type: poem` notes reach the pool for "memories of childhood"; the best scores 0.268, so the search returned nothing
+- Hybrid mode (the default since DEC-117) never applied `min_score`
+
+**Decision**:
+1. `min_score` defaults to unset. `run_search()` resolves it: 0.3 for an unfiltered search, 0 when any query filter is set
+2. An explicit `--min-score` (or `min_score` parameter) always applies
+3. The response's `min_score` reports the threshold the search used
+
+**Consequences**:
+- `--type poem --semantic "memories of childhood"`: 0 results to 6
+- Unfiltered searches unchanged: eval on 54 judged searches identical in both modes
+- 354 tests
+
+**See Also**: DEC-116, DEC-117
+
+## DEC-119: The Status Filter Runs Before Retrieval (2026-12-05)
+
+**Status**: Accepted
+
+**Context**:
+- DEC-116 moved the query filters before retrieval but left the status filter (`inactive`, `hidden`) after it, because pre-filtering changes every search's pool and needed its own eval
+- 51 of 8,501 indexed amoxtli notes are `inactive` or `hidden`. After retrieval they could take candidate-pool slots and then be dropped
+
+**Decision**:
+1. `prefilter_paths()` drops hidden and inactive notes for every search, filtered or not, with the same `is_hidden()` rule the post-retrieval stage uses
+2. With no query filter and no hidden notes it returns None, so retrieval is not restricted at all
+3. BM25-only search gets the status filter too
+
+**Consequences**:
+- Eval on 54 judged searches, same index: every search ranks identically in both modes
+- `run_search()` median 0.671 s before, 0.677 s after
+- Unfiltered searches keep `min_score` 0.3: the status filter is not a query filter (DEC-118)
+- 357 tests
+
+**See Also**: DEC-116, DEC-118

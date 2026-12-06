@@ -76,7 +76,7 @@ Each stage has an `applies()` gate; stages that don't apply are skipped.
 | Stage | Applies when | Does |
 |:------|:-------------|:-----|
 | `ScoreFilterStage` | Semantic mode | Drops results below `min_score` |
-| `StatusFilterStage` | Always | Drops notes with `status: inactive` or `hidden` |
+| `StatusFilterStage` | Always | Drops notes with `status: inactive` or `hidden`; after the pre-filter (DEC-119) it removes nothing |
 | `QueryFilterStage` | Any type, tag, property, path or file filter is set | Applies the filters |
 | `RerankStage` | `rerank` | Reorders with the cross-encoder |
 | `TimeBoostStage` | `time_boost` | Raises recent notes |
