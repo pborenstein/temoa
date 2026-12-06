@@ -54,7 +54,11 @@ class CrossEncoderReranker:
         """
         logger.info(f"Loading cross-encoder model: {model_name}")
         self.model_name = model_name
-        self.model = CrossEncoder(model_name)
+        # CPU, not MPS: each query's pairs pad to a different length, and MPS
+        # keeps memory for every new shape. On MPS the process grew about
+        # 0.3 GB per search and died at the 20 GB cap; on CPU it stays flat
+        # at the same speed.
+        self.model = CrossEncoder(model_name, device="cpu")
         logger.info("Cross-encoder loaded successfully")
 
     def rerank(
