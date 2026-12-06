@@ -64,6 +64,23 @@ class TestPathTraversalProtection:
         assert "time_boost" not in boosted[0]
 
 
+    def test_symlinked_note_gets_boost(self, tmp_path):
+        """A note symlinked into the vault from outside is boosted like any other."""
+        from temoa.time_scoring import TimeAwareScorer
+
+        vault = tmp_path / "vault"
+        outside = tmp_path / "project"
+        vault.mkdir()
+        outside.mkdir()
+        (outside / "note.md").write_text("x")
+        (vault / "note.md").symlink_to(outside / "note.md")
+
+        scorer = TimeAwareScorer(half_life_days=90, max_boost=0.2)
+        results = [{"relative_path": "note.md", "similarity_score": 1.0}]
+        boosted = scorer.apply_boost(results, vault_path=vault)
+        assert boosted[0]["time_boost"] > 0
+
+
 class TestFutureModificationTime:
     def test_boost_never_exceeds_max(self, tmp_path):
         """A file modified in the future gets at most max_boost."""

@@ -73,15 +73,16 @@ class TimeAwareScorer:
 
         for result in results:
             # Get file modification time
-            file_path = vault_path / result['relative_path']
+            relative = Path(result['relative_path'])
 
-            # Ensure path is within vault (prevent path traversal)
+            # The path must name a place inside the vault: no "..", not
+            # absolute. Checked on the text, not the resolved path, so a
+            # symlinked note the index follows gets its boost too.
+            if relative.is_absolute() or ".." in relative.parts:
+                logger.warning(f"Path outside the vault: {result['relative_path']}")
+                continue
             try:
-                file_path_resolved = file_path.resolve()
-                vault_path_resolved = vault_path.resolve()
-                if not file_path_resolved.is_relative_to(vault_path_resolved):
-                    logger.warning(f"Path traversal attempt detected: {result['relative_path']}")
-                    continue
+                file_path_resolved = (vault_path / relative).resolve()
             except Exception as e:
                 logger.warning(f"Path resolution failed for {result['relative_path']}: {e}")
                 continue
