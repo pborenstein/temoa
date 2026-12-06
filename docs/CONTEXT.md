@@ -10,7 +10,7 @@ branch: main
 
 ## Current Focus
 
-Session 2026-12-05, committed on main (68663a4..a75549c), not pushed:
+Session 2026-12-05 (Entry 129), committed on main, not pushed:
 
 - Reranker on CPU: on MPS the process grew ~0.3 GB per search (eval died at 20 GB, server 1.8 to 8.2 GB in 20 searches); on CPU flat at the same speed
 - DEC-117 hybrid is the default (Philip's call); `--hybrid/--semantic`
@@ -20,7 +20,6 @@ Session 2026-12-05, committed on main (68663a4..a75549c), not pushed:
 
 ## Active Tasks
 
-- [ ] Chronicle entry for the 2026-12-05 session
 - [ ] Review Priority 3+ (`ARCHITECTURAL-REVIEW-2026-12.md`): models and chunking, storage and structure
 
 ## Blockers
@@ -38,4 +37,4 @@ None.
 
 ## Next Session
 
-Write the 2026-12-05 chronicle entry, then Review Priority 3: models and chunking.
+Review Priority 3 (`ARCHITECTURAL-REVIEW-2026-12.md`): models and chunking.

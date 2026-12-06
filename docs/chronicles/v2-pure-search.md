@@ -666,3 +666,21 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-114, DEC-115, DEC-116
 
 **Files**: `server.py`, `cli.py`, `storage.py`, `search_core.py`, `server_filters.py`, `search_log.py`, `synthesis.py`, `engine/pipeline.py`, see commits
+
+## Entry 129: Reranker Memory Leak, Hybrid Default, Filters Before the Cutoff (2026-12-05)
+
+**What**: Fixed the memory growth that killed `temoa eval`; hybrid became the default; filtered searches keep weak matches; the status filter moved before retrieval; time boost follows symlinks.
+
+**Why**: The amoxtli session grew the judged set to 54 and found `eval --mode semantic` dying with "MPS backend out of memory". With 54 searches the default-mode question could be answered.
+
+**How**:
+- Measured MPS driver memory per search: `empty_cache` (the peer's proposal) saved only ~1 GB; with rerank off memory was flat, so the cross-encoder was the cause (new pad length per query, MPS keeps memory per shape). Server: 1.8 to 8.2 GB in 20 searches. Cross-encoder on CPU: flat, same speed (68663a4)
+- Philip chose hybrid on: right note first 42 of 53 in both modes, recall@10 0.815 vs 0.765, floods 0 vs 4 (DEC-117)
+- `min_score` resolved per search: 0.3, or 0 with a query filter (DEC-118)
+- `inactive`/`hidden` (51 of 8,501 notes) pre-filtered for every search; ranks identical, 0.671 vs 0.677 s (DEC-119) (a75549c)
+- The "path traversal" warning in eval was a symlink into tequitl, not a bad judged path; the vault check now reads the path text (de929db)
+
+**Decisions**: DEC-117, DEC-118, DEC-119
+
+**Files**: `reranker.py`, `search_core.py`, `server_filters.py`, `config.py`, `cli.py`, `time_scoring.py`, see commits
+

@@ -96,7 +96,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] `temoa review sheet` / `record`: grade judged searches in Obsidian; Philip graded all 21 — Entry 121
 - [x] Pooled review: Claude graded 320 unjudged top-10 notes; content reranking confirmed (DEC-107) — Entry 122
 - [x] Agents don't judge (filtered output); batch judging by Claude: `scripts/judge_batch.py`, `/judge-batch` skill (tlatecpana) — Entry 123
-- [ ] Grow the test set to ~50 judged searches with `/judge-batch`, then compare hybrid vs semantic default (39 judged 2026-12-04; on the 15 graded on the current pipeline, right note first in 12 of 15 semantic and 11 of 15 hybrid; no decision yet)
+- [x] Grow the test set to ~50 judged searches (54), then choose the default: hybrid (recall@10 0.815 vs 0.765, 0 floods vs 4) — DEC-117, Entry 129
 - [x] Architecture review of v2.3.0: defects, where search time goes, cleanup, directions — `ARCHITECTURAL-REVIEW-2026-12.md`, Entry 124
 - [x] Philip chose what to act on: Priority 1 in order, then B1 — Entry 125
 - [x] Review Priority 1: BM25 tag boost and tokenizer; one BM25 granularity; candidate pool counts notes, similarity by one matrix product — DEC-108, DEC-109, Entry 125
@@ -112,8 +112,11 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Hybrid embeds the query once and finds BM25-only notes in one metadata pass; 1002 hybrid median 0.85 s to 0.51 s, ranks unchanged
 - [x] Search log on stdlib `sqlite3` (WAL, busy timeout, a connection per call); `aiosqlite` dropped; every server handler is plain `def`
 - [x] Query filters run on index metadata before retrieval (MODERNIZATION step 8) — DEC-116
-- [ ] Status filter (`inactive`, `hidden`) before retrieval too; measure with `temoa eval`
-- [ ] `min_score` 0.3 empties narrow filtered searches (all 6 poems below it for "memories of childhood"); decide whether filters should relax it
+- [x] Status filter (`inactive`, `hidden`) before retrieval; 54 judged searches rank identically — DEC-119
+- [x] Filtered searches skip the default `min_score` (poems for "memories of childhood": 0 to 6) — DEC-118
+- [x] Cross-encoder on CPU: on MPS memory grew ~0.3 GB per search (eval out of memory at 20 GB); flat on CPU at the same speed — Entry 129
+- [x] Time boost follows symlinked notes — Entry 129
+- [ ] Review Priority 3+ (`ARCHITECTURAL-REVIEW-2026-12.md`): models and chunking, storage and structure
 - [x] `temoa index`, `temoa stats` and `/health` count notes as files, not index entries
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)
