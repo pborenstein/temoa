@@ -1,0 +1,55 @@
+{
+ "entries": 32997,
+ "notes": 8409,
+ "file_mb": {
+  "current": 31.8,
+  "per_note": 6.1,
+  "sqlite": 6.0
+ },
+ "variants": [
+  {
+   "variant": "current",
+   "load_s": 0.42,
+   "memory_mb": 71.9,
+   "load_peak_mb": 103.7
+  },
+  {
+   "variant": "shared",
+   "load_s": 0.45,
+   "memory_mb": 32.0,
+   "load_peak_mb": 103.7
+  },
+  {
+   "variant": "per_note",
+   "load_s": 0.27,
+   "memory_mb": 36.5,
+   "load_peak_mb": 36.8
+  },
+  {
+   "variant": "sqlite",
+   "load_s": 0.19,
+   "memory_mb": 7.7,
+   "load_peak_mb": 7.7
+  }
+ ],
+ "per_search": {
+  "prefilter_status_only_ms": {
+   "python_over_entries": 6.13
+  },
+  "prefilter_type_film_ms": {
+   "python_over_entries": 8.4,
+   "sql": 0.26
+  },
+  "fetch_30_results_ms": {
+   "python_list": 0.0,
+   "sql_with_json_decode": 0.14
+  }
+ },
+ "footprint_mb_note": "macOS phys_footprint of a process holding only the loaded structure, minus a bare Python (11 MB) or Python with numpy (18 MB) process; measured by hand with footprint -p",
+ "footprint_mb": {
+  "current": 142,
+  "shared": 142,
+  "per_note": 44,
+  "sqlite": 3
+ }
+}

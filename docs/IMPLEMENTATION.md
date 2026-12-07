@@ -125,7 +125,8 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Review Priority 3, storage and structure: `SynthesisClient` owns engine, reader and store (`engine/pipeline.py` gone); 273 lines of dead code; one metadata builder; 4 unused dependencies dropped; time boost NameError fixed — Entry 134
 - [x] SQLite FTS5 measured: ranking within noise of rank_bm25, 423 MB less memory, incremental updates — DEC-124 (Proposed), Entry 135
 - [x] FTS5 replaces rank_bm25 in `BM25Index`; incremental keyword updates; server footprint 2.12 to 1.80 GB — DEC-124, Entry 136
-- [ ] Later, measured separately: `metadata.json` (142 MB in memory) into the same SQLite database
+- [x] `metadata.json` measured: 142 MB; per-note file 44 MB, SQLite 3 MB — DEC-125 (Proposed), Entry 137
+- [ ] If DEC-125 is accepted: `EmbeddingStore` writes note fields once (reads the old format too)
 - [x] `temoa index`, `temoa stats` and `/health` count notes as files, not index entries
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)

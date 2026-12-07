@@ -1032,3 +1032,33 @@ Strip temoa to a pure search engine:
 - `scripts/experiments/fts5/compare.py` runs only at bfc13aa, since it measures `BM25Index` on rank_bm25
 
 **See Also**: Entry 135, Entry 136, ARCHITECTURAL-REVIEW-2026-12.md item 11
+
+## DEC-125: Store Note Fields Once in metadata.json (2026-12-07)
+
+**Status**: Proposed (Claude, 2026-12-07). Measured, not implemented; Philip to decide
+
+**Context**:
+- After DEC-124 the server's footprint is 1.8 GB. The vector index's metadata was the next item named for measurement
+- `metadata.json` has one entry per chunk (32,997) for 8,409 notes, and every entry repeats its note's whole frontmatter: frontmatter is 15.5 of the file's 32 MB
+
+**Measurement** (`scripts/experiments/metadata/`):
+
+| Variant | Footprint | File | Load after a reindex |
+|:--|--:|--:|--:|
+| Today: one dict per entry | 142 MB | 32 MB | 0.42 s |
+| Same file, entries of a note share one frontmatter after loading | 142 MB | 32 MB | 0.45 s |
+| Per-note file: note fields once, chunk fields per entry | 44 MB | 6 MB | 0.27 s |
+| SQLite: notes and entries tables; in memory only each entry's note number and the paths | 3 MB | 6 MB | 0.19 s |
+
+- Sharing after loading saves nothing: Python keeps the memory freed after the JSON parse, so the parse peak (104 MB in Python's own count) sets the footprint
+- Per search, metadata work is small either way: the status prefilter takes 6 ms over the entries; a type filter takes 8 ms in Python, 0.3 ms in SQL; fetching 30 results' metadata is under 0.2 ms both ways. Against a 0.7 s search, speed is no reason to choose
+
+**Proposal**: the per-note file. `EmbeddingStore` writes `{"notes": [...], "entries": [...]}` and builds the same list of entry dicts on load, entries of one note sharing their note's fields, so no caller changes. It still reads today's format, so the next reindex or index converts it. Saves about 98 MB.
+
+**Alternatives**:
+- SQLite: saves 41 MB more, but every metadata consumer changes (semantic retrieval, prefilter, hybrid backfill, reindex merge, stats); not worth it at this size
+- Keep today's file
+
+**Consequences** (if accepted): callers already must not modify what `load_embeddings` returns; with shared note fields a change to one entry's frontmatter would show in its note's other entries. Nothing writes into `frontmatter` today.
+
+**See Also**: DEC-124, Entry 137

@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-12-07
-last_commit: 0155ba4
+last_commit: 36da5f3
 branch: main
 ---
 
@@ -17,7 +17,7 @@ logs and working files out of the index (DEC-123), one index layer (Entry 134), 
 
 - [x] Item 11 structure: `SynthesisClient` owns engine/reader/store, dead code and 4 unused deps gone, time-boost NameError fixed (Entry 134)
 - [x] Keyword search on FTS5, live (DEC-124, Entry 136)
-- [ ] Measure moving `metadata.json` (142 MB in memory) into SQLite
+- [ ] Philip to decide DEC-125: per-note `metadata.json` (142 to 44 MB; SQLite would be 3 MB but touches every consumer)
 - [ ] Cross-encoder back on MPS now that batches pad to 64 tokens (Entry 129 growth likely the same cause)
 
 ## Blockers
@@ -35,4 +35,4 @@ None.
 
 ## Next Session
 
-Measure `metadata.json` in SQLite, or the cross-encoder on MPS. The server's footprint is 1.8 GB.
+If DEC-125 is accepted, change `EmbeddingStore`'s file format. Otherwise the cross-encoder on MPS. The server's footprint is 1.8 GB.

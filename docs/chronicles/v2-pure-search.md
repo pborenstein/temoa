@@ -802,3 +802,18 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-124
 
 **Files**: `bm25_index.py`, `synthesis.py`, `tests/test_index_reload.py`, `tests/test_edge_cases.py`, `tests/test_reindex.py`, `pyproject.toml`, `uv.lock`, docs
+
+## Entry 137: Vector Metadata Measured (2026-12-07)
+
+**What**: The memory cost of `metadata.json` and three ways to cut it, measured in separate processes.
+
+**Why**: After FTS5 (Entry 136) the vector metadata was the next memory item; Philip asked to measure it.
+
+**How**:
+- `scripts/experiments/metadata/compare.py` and `results.json`
+- tracemalloc said 72 MB, but macOS charges 142 MB: the JSON parse peak stays with the process. Sharing frontmatter after loading therefore saves nothing; only a format that never builds the duplicates does
+- Per-note file 44 MB, SQLite 3 MB. Per-search metadata work is milliseconds in every variant
+
+**Decisions**: DEC-125 (Proposed)
+
+**Files**: `scripts/experiments/metadata/`, `scripts/README.md`
