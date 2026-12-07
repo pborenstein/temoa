@@ -124,6 +124,49 @@ def _resolve_vault(config, vault):
         raise click.BadParameter(str(e), param_hint="--vault")
 
 
+COMPACT_TOP = ("query", "total", "search_mode", "expanded_query", "served_by", "log_id", "judge")
+
+
+def _ranking_score(result: dict):
+    """The score that set the result's order: reranker, fused rank, similarity, or keyword."""
+    for key in ("cross_encoder_score", "rrf_score", "similarity_score", "bm25_score"):
+        if result.get(key) is not None:
+            return round(float(result[key]), 3)
+    return None
+
+
+def compact_result(result: dict) -> dict:
+    """The fields an agent acts on: where the note is, what it is, and what matched."""
+    fm = result.get("frontmatter") or {}
+    created = fm.get("created") or result.get("created_date")
+    out = {
+        "path": result.get("relative_path"),
+        "title": result.get("title"),
+        "type": fm.get("type"),
+        "description": result.get("description"),
+        "excerpt": result.get("excerpt"),
+        "section": result.get("section"),
+        "line": result.get("line"),
+        "tags": result.get("tags") or None,
+        "created": str(created)[:10] if created else None,
+        "score": _ranking_score(result),
+    }
+    if out["excerpt"] and out["description"]:
+        # A gleaning's body often repeats its description; say it once
+        from .excerpts import clean
+        head = clean(out["excerpt"]).lstrip(".")[:60]
+        if head and head in clean(out["description"]):
+            out["excerpt"] = None
+    return {k: v for k, v in out.items() if v not in (None, "")}
+
+
+def compact_response(data: dict) -> dict:
+    """Search response for --json: the top-level fields an agent uses, compact results."""
+    out = {k: data[k] for k in COMPACT_TOP if data.get(k) is not None}
+    out["results"] = [compact_result(r) for r in data.get("results", [])]
+    return out
+
+
 @main.command()
 @click.argument('query')
 @click.option('--limit', '-n', default=10, type=int, help='Number of results (default: 10)')
@@ -143,12 +186,13 @@ def _resolve_vault(config, vault):
 @click.option('--expand/--no-expand', 'expand_query', default=False, help='Expand short queries with TF-IDF terms')
 @click.option('--time-boost/--no-time-boost', 'time_boost', default=True, help='Boost recent documents')
 @click.option('--bm25-only', is_flag=True, help='Use BM25 keyword search only')
-@click.option('--json', 'output_json', is_flag=True, help='Output as JSON')
+@click.option('--json', 'output_json', is_flag=True, help='Output as JSON: per result path, title, type, description, excerpt, section, line, tags, created, score')
+@click.option('--full', 'full_json', is_flag=True, help='With --json: every field, including full frontmatter and each score')
 @click.option('--local', is_flag=True, help='Search in this process; skip the warm server (also TEMOA_NO_SERVER=1)')
 @click.option('--session', default=None, help='Session id for the search log (default: TEMOA_SESSION, then CLAUDE_CODE_SESSION_ID)')
 @click.option('--vault', default=None, type=click.Path(exists=True, file_okay=False), help='Another folder of notes (default: the configured vault)')
 def search(query, limit, min_score, include_types, exclude_types, include_paths, exclude_paths,
-           include_files, exclude_files, include_tags, exclude_tags, include_props, exclude_props, hybrid, rerank, expand_query, time_boost, bm25_only, output_json, local, session, vault):
+           include_files, exclude_files, include_tags, exclude_tags, include_props, exclude_props, hybrid, rerank, expand_query, time_boost, bm25_only, output_json, full_json, local, session, vault):
     """Search the vault by meaning.
 
     Uses the warm server when it is running the same code, otherwise
@@ -246,7 +290,9 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
         if output_json:
             if judge_cmd:
                 result_data = {**result_data, "judge": judge_cmd}
-            click.echo(json.dumps(result_data, indent=2))
+            if not full_json:
+                result_data = compact_response(result_data)
+            click.echo(json.dumps(result_data, indent=2, ensure_ascii=False))
         else:
             search_mode_str = result_data.get('search_mode', 'semantic')
             id_str = f" [search {log_id}]" if log_id is not None else ""
@@ -279,6 +325,12 @@ def search(query, limit, min_score, include_types, exclude_types, include_paths,
 
                 if result.get('description'):
                     click.echo(f"   {click.style(result['description'].strip(), dim=True)}")
+                if result.get('excerpt'):
+                    where = f"line {result['line']}" if result.get('line') else ""
+                    if result.get('section'):
+                        where = f"{result['section']}, {where}" if where else result['section']
+                    click.echo(f"   Match ({where}): {result['excerpt']}" if where
+                               else f"   Match: {result['excerpt']}")
 
                 if result.get('tags'):
                     tags_str = ', '.join(str(tag) for tag in result['tags'])

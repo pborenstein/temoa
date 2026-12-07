@@ -93,8 +93,8 @@ def vault(tmp_path_factory):
 
 
 def search(*args):
-    """Run `temoa search ... --json --no-rerank` and return parsed output."""
-    result = CliRunner().invoke(main, ["search", *args, "--json"])
+    """Run `temoa search ... --json --full` and return parsed output."""
+    result = CliRunner().invoke(main, ["search", *args, "--json", "--full"])
     assert result.exit_code == 0, result.output
     return json.loads(result.stdout)
 
@@ -119,6 +119,28 @@ def test_json_results_are_vault_relative_with_description(vault):
     assert (vault / top["relative_path"]).exists()
     assert top["description"]
     assert data["total"] == len(data["results"])
+
+
+def test_json_is_compact_by_default(vault):
+    """--json without --full: agent fields, the matched excerpt, no frontmatter or raw scores."""
+    result = CliRunner().invoke(main, ["search", "sourdough starter", "--no-rerank", "--json"])
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert set(data) <= {"query", "total", "search_mode", "expanded_query", "served_by",
+                         "log_id", "judge", "results"}
+    top = data["results"][0]
+    assert (vault / top["path"]).exists()
+    assert set(top) <= {"path", "title", "type", "description", "excerpt", "section",
+                        "line", "tags", "created", "score"}
+    assert "frontmatter" not in top and "similarity_score" not in top
+    assert isinstance(top["score"], float)
+    assert any(r.get("excerpt") or r.get("description") for r in data["results"])
+
+
+def test_full_json_keeps_every_field(vault):
+    data = search("sourdough starter", "--no-rerank")
+    top = data["results"][0]
+    assert "frontmatter" in top and "similarity_score" in top
 
 
 def test_limit(vault):

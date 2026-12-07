@@ -166,9 +166,12 @@ def run_search(
         # the note's full text, and content reranking adds rerank_text. Agents
         # read description; these only inflate the JSON.
         from .snippets import read_description
+        from .excerpts import add_excerpt
         for r in response.get("results", []):
             r.pop("content", None)
             r.pop("rerank_text", None)
+            # The passage that matched, so an agent can often skip the Read
+            add_excerpt(r, vault_path, original_query)
             # Snippets for returned notes without a frontmatter description
             # (DEC-115): read here, after the limit, not for every candidate
             if "description" in r and r["description"] is None:
