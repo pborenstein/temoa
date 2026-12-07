@@ -121,7 +121,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Review Priority 3, newer embedder: arctic-embed-m-v1.5 and granite-r2 within noise of all-mpnet-base-v2 after pooled grading of 333 notes; mpnet stays. Query/document prompts per model; MPS builds pad to 64 tokens — DEC-122, Entry 132
 - [ ] Cross-encoder back on MPS? Entry 129's per-search memory growth is likely the per-shape cause DEC-122 fixed for embeddings
 - [x] `index.exclude` globs; amoxtli drops `log/`, transcripts, agent memory and `clauding/` working files (113 files); empty notes skipped; eval leaves out excluded judgments — DEC-123
-- [ ] Embed the title of frontmatter-only hub notes (George Orwell's description never names him); needs a full `temoa index`
+- [x] Notes with no body embed "title. description" (18 notes); probes and eval unchanged, the reranker already reads titles — DEC-123, Entry 133
 - [ ] Review Priority 3, storage and structure: merge `SynthesisClient` with `engine/pipeline.py`, dead code, SQLite FTS5 candidate
 - [x] `temoa index`, `temoa stats` and `/health` count notes as files, not index entries
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)

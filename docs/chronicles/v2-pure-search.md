@@ -734,3 +734,19 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-122
 
 **Files**: `engine/models.py`, `engine/engine.py`, `engine/pipeline.py`, `tests/test_embedding_prompts.py`, see commits
+
+## Entry 133: Excluded Paths and Body-less Notes (2026-12-07)
+
+**What**: `index.exclude` takes vault-relative globs; amoxtli drops `log/`, session transcripts, agent memory and Claude's working files in `clauding/`. Empty notes are skipped, and notes with no body embed their title with the description.
+
+**Why**: Granite (Entry 132) ranked empty files, mostly logs, into top 10s. Philip: log files have no value; history, memoranda, zeitgeist and resonance in `clauding/` do.
+
+**How**:
+- Skip list was hardcoded from Synthesis; `index.exclude` adds to it. `glob_match` because `Path.match` on 3.11 treats `**` like `*` (6bd8e58)
+- Incremental reindex already treats a file the reader stops returning as deleted: 113 files dropped without a rebuild
+- `temoa eval` leaves out relevant judgments on excluded paths (8, mostly zeitgeist logs); hybrid recall@10 0.696 to 0.697
+- Title for body-less notes (419996f): test index, 11 probe searches and the eval identical to live; installed by copying the embeddings after the `:45` cron, then `temoa reindex`
+
+**Decisions**: DEC-123
+
+**Files**: `engine/vault_reader.py`, `config.py`, `cli.py`, `server.py`, `tests/test_index_exclude.py`, `docs/DEPLOYMENT.md`, `~/.config/temoa/config.json`

@@ -987,6 +987,7 @@ Strip temoa to a pure search engine:
 **Consequences**:
 - Reindex: 113 files dropped; 8,407 files, 32,974 entries; no excluded or empty file left
 - 8 relevant judgments (mostly "zeitgeist", on zeitgeist logs in `log/archive/`) are now left out of the eval. Hybrid recall@10 0.696 to 0.697, right first 47 of 54, unchanged
-- Frontmatter-only notes with a description stay indexed (23 hubs such as George Orwell). Their title is not embedded; untested whether it should be
+- Frontmatter-only notes with a description stay indexed (George Orwell, film stubs, AMOXTLI)
+- Follow-up (419996f): a note with no body embeds "title. description" (18 notes; in 9 the description lacks the title). Test index, then installed by copying its embeddings: 11 probe searches for those notes and the 54-search eval ranked identically, because the cross-encoder already reads the title. Kept because the embedded text now names the note. The previous embeddings are in the session scratchpad
 
 **See Also**: DEC-121, DEC-122
