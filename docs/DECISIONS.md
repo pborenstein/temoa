@@ -1066,3 +1066,29 @@ Strip temoa to a pure search engine:
 - Eval unchanged (hybrid recall@10 0.680, right first 47 of 54)
 
 **See Also**: DEC-124, Entry 137, Entry 138
+
+## DEC-126: Store Embeddings as float16 (2026-12-07)
+
+**Status**: Accepted (Philip's go-ahead on the session plan, 2026-12-07). Live since 2026-12-07 14:18 (1ef3d1d)
+
+**Context**:
+- The footprint work after DEC-125 named `embeddings.npy` next: 33,001 x 768 float32, 97 MB, held by the server for its lifetime
+- The vectors are unit-normalized; ranking needs only their order of similarity
+
+**Measurement**:
+- Eval on 54 judged searches with float16 embeddings: identical to float32 in both modes (hybrid recall@10 0.680, MRR 0.929, 0 floods)
+- numpy multiplies float16 without BLAS: a float16 product plus norms took 301 ms against 12.5 ms for float32. A float32 query against float16 rows upcasts the whole matrix (a 97 MB temporary per search)
+- Upcasting 4,096 rows at a time: 3.8 ms, scores within 5e-4 of float32
+
+**Decision**: `EmbeddingStore.save_embeddings` writes float16. `EmbeddingEngine.similarities` computes dot products and norms in float32 per chunk of `SIMILARITY_CHUNK` (4,096) rows. float32 files still load and search the same way, so an old index needs no conversion step; the next full save writes float16.
+
+**Alternatives**:
+- Keep float32: 49 MB more for no ranking difference
+- int8 quantization: another halving, but needs scale handling and a fresh eval; not worth it at this size
+
+**Consequences**:
+- File 97 to 48 MB; server footprint 2,202 to 2,079 MB over 40 probe searches
+- Similarity is faster than before (the full-matrix norm was most of its cost); eval medians unchanged
+- The incremental merge builds a float32 array from mixed rows; the save casts it back
+
+**See Also**: DEC-125, Entry 140

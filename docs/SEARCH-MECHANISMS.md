@@ -38,7 +38,7 @@ BM25-only search stops after retrieval: it applies the query filters (all of the
 
 ### Semantic search
 
-`SynthesisClient.search()`. The query and every note are embedded by a sentence-transformer model (384 or 768 dimensions); results are ranked by cosine similarity, stored as `similarity_score` (0 to 1). Embeddings are computed at index time, so a search is one query embedding and one matrix product.
+`SynthesisClient.search()`. The query and every note are embedded by a sentence-transformer model (384 or 768 dimensions); results are ranked by cosine similarity, stored as `similarity_score` (0 to 1). Embeddings are computed at index time and stored as float16 (DEC-126), so a search is one query embedding and a matrix product, done in float32 over 4,096 rows at a time.
 
 A note's embedded text is its frontmatter `description` followed by its cleaned body, so the description carries weight. Semantic search finds paraphrases and related concepts. It ranks exact names poorly, and a passing mention in a long note is diluted unless the note was chunked.
 

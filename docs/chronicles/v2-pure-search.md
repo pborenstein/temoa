@@ -848,3 +848,30 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none
 
 **Files**: `CHANGELOG.md`, `pyproject.toml`, `uv.lock`, CLAUDE.md, `docs/IMPLEMENTATION.md`
+
+## Entry 140: Cross-Encoder Stays on CPU; Embeddings Stored as float16 (2026-12-07)
+
+**What**: The two remaining footprint tasks from CONTEXT. The cross-encoder was tried again on MPS and kept on CPU. `embeddings.npy` is now float16 (DEC-126).
+
+**Why**: Entry 129's growth on MPS looked like the per-shape cause DEC-122 fixed for index builds, and float16 embeddings would halve the 97 MB array.
+
+**How**:
+- Captured the 30 (query, text) pairs the reranker sees for 80 recent logged queries (always 30, so one batch; only the padded length varies) and replayed them per device in fresh processes:
+
+| Cross-encoder | MPS driver memory after 80 | Median / p90 per query |
+|:--|--:|--:|
+| CPU | none (RSS 1.18 GB) | 575 / 862 ms |
+| MPS, pad to longest | 18.3 GB after 40, then out of memory | |
+| MPS, pad to multiple of 64 | 4.7 GB, flat | 471 / 735 ms |
+| MPS, pad to multiple of 128 | 2.6 GB, flat | 458 / 700 ms |
+| MPS, pad to 512 | 2.1 GB, flat | 697 / 702 ms |
+
+- MPS scores matched CPU within 1e-5, top 10 order identical for all 80
+- Live server, 40 probe searches: CPU 2,202 MB footprint, 42 s; MPS pad-128 3,876 MB, then 3,878 MB after 40 more, 37 s. Padding fixes the growth, but 1.7 GB for about 5 s per 40 searches is the wrong trade on a 16 GB machine. Reverted; the reason is in `reranker.py`
+- float16: eval unchanged in both modes (semantic recall@10 0.626, MRR 0.919; hybrid 0.680, 0.929, right first 47 of 54). Cast on load with a float16 matrix product, the median search went 0.69 to 1.01 s: numpy has no BLAS path for float16
+- `similarities()` now upcasts 4,096 rows at a time: 3.8 ms against 12.5 ms for the old float32 product plus full-matrix norms. Scores within 5e-4 of float32
+- Live file converted after a backup (scratchpad only); 97 to 48 MB. Server footprint 2,202 to 2,079 MB over the same 40 searches; eval medians 0.64 / 0.70 s. `temoa reindex` afterwards kept float16
+
+**Decisions**: DEC-126
+
+**Files**: `engine/store.py`, `engine/engine.py`, `reranker.py` (comment), `tests/test_reindex.py`

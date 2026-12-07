@@ -119,7 +119,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Review Priority 3, rerankers: configurable cross-encoder, eval `--rerank-model`; L-12, mxbai, bge no better than L-6 and 2-4x slower — DEC-120, Entry 130
 - [x] Review Priority 3, heading chunks: test index, pooled grading of 246 notes; hybrid recall@10 0.765 to 0.812, floods 2 to 0; live for amoxtli — DEC-121, Entry 131
 - [x] Review Priority 3, newer embedder: arctic-embed-m-v1.5 and granite-r2 within noise of all-mpnet-base-v2 after pooled grading of 333 notes; mpnet stays. Query/document prompts per model; MPS builds pad to 64 tokens — DEC-122, Entry 132
-- [ ] Cross-encoder back on MPS? Entry 129's per-search memory growth is likely the per-shape cause DEC-122 fixed for embeddings
+- [x] Cross-encoder back on MPS? Padding to 128 tokens stops the growth, but the server holds 3.9 GB instead of 2.2 GB for about 15% faster reranking; stays on CPU — Entry 140
 - [x] `index.exclude` globs; amoxtli drops `log/`, transcripts, agent memory and `clauding/` working files (113 files); empty notes skipped; eval leaves out excluded judgments — DEC-123
 - [x] Notes with no body embed "title. description" (18 notes); probes and eval unchanged, the reranker already reads titles — DEC-123, Entry 133
 - [x] Review Priority 3, storage and structure: `SynthesisClient` owns engine, reader and store (`engine/pipeline.py` gone); 273 lines of dead code; one metadata builder; 4 unused dependencies dropped; time boost NameError fixed — Entry 134
@@ -128,7 +128,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] `metadata.json` measured: 142 MB; per-note file 44 MB, SQLite 3 MB — DEC-125 (Proposed), Entry 137
 - [x] `metadata.json` stores note fields once; 32 MB to 8.8 MB, server 1.80 to 1.70 GB — DEC-125, Entry 138
 - [x] Released v3.0.0 (major: one vault per server removed `temoa vaults`, `/vaults`, the `vault` parameter) — Entry 139
-- [ ] embeddings.npy as float16 (100 MB to 50 MB): measure ranking with `temoa eval` first
+- [x] embeddings.npy as float16: eval unchanged, 97 to 48 MB, similarity computed in float32 chunks — DEC-126, Entry 140
 - [x] `temoa index`, `temoa stats` and `/health` count notes as files, not index entries
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)
