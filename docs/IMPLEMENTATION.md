@@ -124,7 +124,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Notes with no body embed "title. description" (18 notes); probes and eval unchanged, the reranker already reads titles — DEC-123, Entry 133
 - [x] Review Priority 3, storage and structure: `SynthesisClient` owns engine, reader and store (`engine/pipeline.py` gone); 273 lines of dead code; one metadata builder; 4 unused dependencies dropped; time boost NameError fixed — Entry 134
 - [x] SQLite FTS5 measured: ranking within noise of rank_bm25, 423 MB less memory, incremental updates — DEC-124 (Proposed), Entry 135
-- [ ] If DEC-124 is accepted: FTS5 replaces `BM25Index` (external-content table, incremental updates from reindex)
+- [x] FTS5 replaces rank_bm25 in `BM25Index`; incremental keyword updates; server footprint 2.12 to 1.80 GB — DEC-124, Entry 136
 - [ ] Later, measured separately: `metadata.json` (142 MB in memory) into the same SQLite database
 - [x] `temoa index`, `temoa stats` and `/health` count notes as files, not index entries
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)

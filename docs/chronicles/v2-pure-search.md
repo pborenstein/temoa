@@ -784,3 +784,21 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-124 (Proposed)
 
 **Files**: `scripts/experiments/fts5/`, `scripts/README.md`
+
+## Entry 136: Keyword Search Moves to SQLite FTS5 (2026-12-07)
+
+**What**: DEC-124 implemented. `BM25Index` keeps its interface and runs on `.temoa/keyword_index.db`; incremental reindex updates only the notes that changed.
+
+**Why**: Philip accepted DEC-124: same ranking within noise, about 420 MB less memory on a 16 GB machine.
+
+**How**:
+- Contentless FTS5 table plus a notes table (text stored once: 86 MB, not the prototype's 133 MB)
+- Per-thread connections, reopened when a full build has renamed a new file into place; incremental updates need no reopen
+- `_ensure_bm25`: a reindex with no note changes builds a missing index, so the first cron run after the switch migrates; old pickles deleted on build
+- Tests ported: reload by inode, incremental update seen by another reader, failed build keeps the old index, migration from pickles
+- Live: server footprint 2.12 to 1.80 GB; hybrid recall@10 0.680, right first 47 of 54
+- `rank-bm25` dropped; `install-tool.sh` rerun
+
+**Decisions**: DEC-124
+
+**Files**: `bm25_index.py`, `synthesis.py`, `tests/test_index_reload.py`, `tests/test_edge_cases.py`, `tests/test_reindex.py`, `pyproject.toml`, `uv.lock`, docs

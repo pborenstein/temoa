@@ -44,15 +44,15 @@ A note's embedded text is its frontmatter `description` followed by its cleaned 
 
 ### BM25 keyword search
 
-`BM25Index.search()`, using `rank_bm25`'s Okapi BM25. Text is lowercased, possessives (`'s` / `’s`) are stripped, word-internal apostrophes are removed, and tokens are split on word boundaries (punctuation, whitespace, hyphens, underscores); there is no stemming or stopword removal. BM25 always indexes whole files (one document per note, in both full `index` and incremental `reindex`, even when semantic embeddings are chunked). Each note is indexed as:
+`BM25Index.search()`, on SQLite FTS5 (DEC-124): `bm25()` with k1 1.2 and b 0.75, matching notes that contain any query token. Text is lowercased, possessives (`'s` / `’s`) are stripped, word-internal apostrophes are removed, and tokens are split on word boundaries (punctuation, whitespace, hyphens, underscores); there is no stemming or stopword removal. BM25 always indexes whole files (one document per note, in both full `index` and incremental `reindex`, even when semantic embeddings are chunked). Each note is indexed as:
 
 ```
 title + tags × 2 + description × 2 + body
 ```
 
-Tags and descriptions are repeated twice in the indexed text so BM25 naturally weights rare tags high and common words low; there is no separate post-hoc tag multiplier. Scores (`bm25_score`) are unbounded and only comparable within one query. BM25 finds names, acronyms and exact phrases; it knows nothing about synonyms.
+Tags and descriptions are repeated twice in the indexed text so BM25 naturally weights rare tags high and common words low; there is no separate post-hoc tag multiplier. The tokens are stored space-joined in a contentless FTS5 table, so FTS5 sees exactly these tokens; a plain table keeps each note's path, title, tags, frontmatter and text for results. Scores (`bm25_score`, FTS5's `bm25()` negated) are unbounded and only comparable within one query. BM25 finds names, acronyms and exact phrases; it knows nothing about synonyms.
 
-A term that appears in more than half of the notes gets a floor weight of a quarter of the average inverse document frequency, so very common words contribute little.
+A full `index` writes a new database and renames it into place; an incremental `reindex` replaces only the changed notes and removes the deleted ones.
 
 ### Hybrid search
 

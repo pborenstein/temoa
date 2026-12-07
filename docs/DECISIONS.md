@@ -994,7 +994,7 @@ Strip temoa to a pure search engine:
 
 ## DEC-124: SQLite FTS5 for Keyword Search, for Memory Rather Than Quality (2026-12-07)
 
-**Status**: Proposed (Claude, 2026-12-07). Measured, not implemented; Philip to decide
+**Status**: Accepted (Philip, 2026-12-07). Live since 2026-12-07 11:48 (0155ba4)
 
 **Context**:
 - Review Priority 3 item 11, last part: SQLite FTS5 as home for keyword search (and later metadata and chunk text)
@@ -1023,4 +1023,12 @@ Strip temoa to a pure search engine:
 
 **Alternatives**: keep rank_bm25 (no work, 420 MB stays); FTS5 column weights instead of repeated text (untested; might recover the 2 keyword-only right-firsts).
 
-**See Also**: Entry 135, ARCHITECTURAL-REVIEW-2026-12.md item 11
+**Implementation** (0155ba4): `BM25Index` keeps its name and `build`/`search`/file-filter interface; `.temoa/keyword_index.db` holds a contentless FTS5 table (`contentless_delete`, SQLite 3.43+) and a notes table with each note's text once. Full builds rename a new file into place; incremental reindex calls `update()` with the changed and deleted notes; a reindex with no note changes builds a missing index and deletes the old pickles. Each thread reopens its connection when the file's inode changes. `tag_boost` (never passed) is gone; `rank-bm25` dropped from the dependencies.
+
+**Consequences** (live, after the switch):
+- Server footprint 2.12 GB to 1.80 GB
+- Keyword index 86 MB on disk (the pickles were 83 MB)
+- Hybrid recall@10 0.697 to 0.680, right first 47 of 54 both, 0 floods: as measured, within noise
+- `scripts/experiments/fts5/compare.py` runs only at bfc13aa, since it measures `BM25Index` on rank_bm25
+
+**See Also**: Entry 135, Entry 136, ARCHITECTURAL-REVIEW-2026-12.md item 11

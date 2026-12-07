@@ -68,7 +68,7 @@ temoa/
 │   ├── synthesis.py      # SynthesisClient: engine, reader, store; retrieval and indexing
 │   ├── snippets.py       # Body-start descriptions for notes without one
 │   ├── engine/           # Embedding engine, model registry, vault reader, store, chunking
-│   ├── bm25_index.py     # BM25 keyword index
+│   ├── bm25_index.py     # BM25 keyword index (SQLite FTS5)
 │   ├── reranker.py       # Cross-encoder re-ranking
 │   ├── query_expansion.py # TF-IDF query expansion
 │   ├── time_scoring.py   # Time-aware scoring

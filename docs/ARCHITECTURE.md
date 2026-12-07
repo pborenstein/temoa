@@ -48,7 +48,7 @@ The side that ran the search writes one row to the search log and returns its id
 | `server_filters.py` | Type, tag, property, path and file filters; the pre-retrieval file filter |
 | `synthesis.py` | `SynthesisClient`: owns one vault's embedding engine, reader, store and BM25 index; semantic, BM25 and hybrid retrieval; full and incremental indexing |
 | `snippets.py` | Descriptions for notes without a frontmatter one: the start of the body |
-| `bm25_index.py` | BM25 keyword index; reloads when its files change on disk |
+| `bm25_index.py` | BM25 keyword index on SQLite FTS5 (`keyword_index.db`), read from disk per search (DEC-124); reciprocal rank fusion |
 | `reranker.py` | Cross-encoder (`ms-marco-MiniLM-L-6-v2`) |
 | `query_expansion.py` | TF-IDF expansion for queries under three words |
 | `time_scoring.py` | Exponential recency boost |
@@ -91,10 +91,9 @@ Because retrieval returns a fixed-size candidate pool, filters in `QueryFilterSt
 |:---------------|:-------|:----------|
 | Embedding model | At startup, per cached vault | Never; restart to change models |
 | Cross-encoder | At startup | Never |
-| BM25 index | On the first hybrid or BM25 search | When `bm25_index.pkl` or `bm25_metadata.pkl` changes (checked by two `stat` calls per search) |
 | Embeddings and metadata | On the first search | When `embeddings.npy`, `metadata.json` or `index.json` changes (checked by three `stat` calls per search) |
 
-A reindex by any process, including cron's `temoa reindex`, reaches the running server on its next search. A changed BM25 pair, or a changed embedding index, is swapped in only when its files load and agree, so a search during a reindex uses the old index. Saves write each file under a temporary name and rename it into place.
+A reindex by any process, including cron's `temoa reindex`, reaches the running server on its next search. The keyword index is not held in memory: each search queries `keyword_index.db`, so an incremental update is seen at once, and after a full build (a new file renamed into place) each server thread reopens its connection. A changed embedding index is swapped in only when its files load and agree, so a search during a reindex uses the old index. Saves write each file under a temporary name and rename it into place.
 
 The server needs a restart only after a code change. Until then the fingerprint differs, and the CLI searches locally.
 
@@ -171,7 +170,7 @@ A second table, `judgments`, records what each search was worth (`temoa judge`):
 
 ```
 <vault>/.temoa/
-├── bm25_index.pkl, bm25_metadata.pkl      BM25 index
+├── keyword_index.db                       BM25 keyword index (SQLite FTS5)
 ├── search_log.db                          search log
 ├── embeddings.npy, metadata.json,         index for the default model
 │   index.json                             (all-MiniLM-L6-v2)
