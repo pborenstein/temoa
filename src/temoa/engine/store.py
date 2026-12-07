@@ -13,6 +13,45 @@ from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
+# Fields that belong to the note, the same in each of its chunks' entries.
+# metadata.json stores them once per note (DEC-125)
+NOTE_FIELDS = ("relative_path", "title", "tags", "created_date", "modified_date", "frontmatter")
+METADATA_FORMAT = 2
+
+
+def pack_metadata(metadata: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """metadata.json's contents: each note's fields once, then one
+    [note number, chunk fields] pair per entry, in entry order."""
+    notes: List[Dict[str, Any]] = []
+    number: Dict[Any, int] = {}
+    entries = []
+    for meta in metadata:
+        path = meta.get("relative_path")
+        if path not in number:
+            number[path] = len(notes)
+            notes.append({k: meta[k] for k in NOTE_FIELDS if k in meta})
+        entries.append([number[path], {k: v for k, v in meta.items() if k not in NOTE_FIELDS}])
+    return {"format": METADATA_FORMAT, "notes": notes, "entries": entries}
+
+
+def unpack_metadata(data: Any) -> List[Dict[str, Any]]:
+    """One dict per entry from either metadata.json format.
+
+    In the per-note format the entries of one note share its frontmatter,
+    tags and title objects (callers must not modify what they get). The
+    original format, a plain list of entry dicts, is returned as it is.
+    """
+    if isinstance(data, list):
+        return data
+    notes = data["notes"]
+    return [{**notes[i], **rest} for i, rest in data["entries"]]
+
+
+def read_metadata(path: Path) -> List[Dict[str, Any]]:
+    """The entry list of a metadata.json file, in either format."""
+    with open(path, "r") as f:
+        return unpack_metadata(json.load(f))
+
 
 class EmbeddingStore:
     """Handles storage and retrieval of embeddings with metadata."""
@@ -95,7 +134,7 @@ class EmbeddingStore:
             with open(tmp_emb, "wb") as f:
                 np.save(f, embeddings)
             with open(tmp_meta, "w") as f:
-                json.dump(metadata, f, indent=2, default=str)
+                json.dump(pack_metadata(metadata), f, default=str, separators=(",", ":"))
             with open(tmp_index, "w") as f:
                 json.dump(index_data, f, indent=2)
 
@@ -181,8 +220,7 @@ class EmbeddingStore:
         try:
             embeddings = np.load(self.embeddings_file)
 
-            with open(self.metadata_file, 'r') as f:
-                metadata = json.load(f)
+            metadata = read_metadata(self.metadata_file)
 
             if len(embeddings) != len(metadata):
                 raise ValueError(

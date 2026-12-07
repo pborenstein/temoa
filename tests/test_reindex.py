@@ -12,12 +12,13 @@ import pytest
 from click.testing import CliRunner
 
 from temoa.cli import main
+from temoa.engine.store import read_metadata
 
 LONG = " ".join(f"Paragraph {i} about medieval bookbinding and paper sizing." for i in range(120))  # ~7 KB
 
 
 def entries(storage, path):
-    meta = json.load(open(storage / "metadata.json"))
+    meta = read_metadata(storage / "metadata.json")
     return [m for m in meta if m["relative_path"] == path]
 
 
@@ -68,7 +69,7 @@ def test_modified_chunked_note_replaces_all_its_chunks(chunked_vault):
     assert len(chunks) > 1 and all(c["is_chunk"] for c in chunks)
     assert len(chunks) == chunks[0]["chunk_total"]                  # no stale extras
     assert sorted(c["chunk_index"] for c in chunks) == list(range(len(chunks)))
-    total = len(json.load(open(storage / "metadata.json")))
+    total = len(read_metadata(storage / "metadata.json"))
     assert total == len(chunks) + 5
 
 
@@ -77,7 +78,7 @@ def test_deleted_chunked_note_leaves_no_entries(chunked_vault):
     (vault / "long.md").unlink()
     reindex()
     assert entries(storage, "long.md") == []
-    assert len(json.load(open(storage / "metadata.json"))) == 5
+    assert len(read_metadata(storage / "metadata.json")) == 5
 
 
 def test_new_long_note_is_chunked_incrementally(chunked_vault):
@@ -93,7 +94,7 @@ def test_no_chunking_replaces_chunks_with_one_entry(chunked_vault):
     touch_later(vault / "long.md")
     reindex("--no-chunking")
     assert len(entries(storage, "long.md")) == 1
-    assert len(json.load(open(storage / "metadata.json"))) == 6
+    assert len(read_metadata(storage / "metadata.json")) == 6
 
 
 def test_embeddings_and_metadata_stay_aligned(chunked_vault):
@@ -105,7 +106,7 @@ def test_embeddings_and_metadata_stay_aligned(chunked_vault):
     (vault / "new.md").write_text("A new short note.\n")
     reindex()
     emb = np.load(storage / "embeddings.npy")
-    meta = json.load(open(storage / "metadata.json"))
+    meta = read_metadata(storage / "metadata.json")
     assert len(emb) == len(meta)
 
 
