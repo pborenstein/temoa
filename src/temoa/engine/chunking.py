@@ -5,8 +5,9 @@ Splits documents larger than the embedding model's token limit into
 overlapping chunks to ensure full document coverage in semantic search.
 """
 from dataclasses import dataclass
-from typing import List, Dict, Any, Optional
+from typing import Callable, List, Dict, Any, Optional, Tuple
 import logging
+import re
 
 logger = logging.getLogger(__name__)
 
@@ -151,6 +152,105 @@ def chunk_document(
 
     logger.debug(f"Chunked {file_path}: {content_length} chars -> {total} chunks")
 
+    return chunks
+
+
+_HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$")
+
+
+def split_sections(body: str) -> List[Tuple[int, List[str], str]]:
+    """Split raw markdown at ATX headings, ignoring fenced code.
+
+    Returns (offset into body, heading path, raw section text) per section.
+    The path holds the section's heading and its parents; text before the
+    first heading has an empty path. Each section's text starts with its own
+    heading line.
+    """
+    sections = []
+    stack: List[Tuple[int, str]] = []
+    start, path = 0, []
+    offset, fence = 0, None
+    for line in body.splitlines(keepends=True):
+        stripped = line.strip()
+        if fence:
+            if stripped.startswith(fence):
+                fence = None
+        elif stripped.startswith(("```", "~~~")):
+            fence = stripped[:3]
+        else:
+            m = _HEADING.match(line.rstrip("\r\n"))
+            if m:
+                if offset > start:
+                    sections.append((start, path, body[start:offset]))
+                level = len(m.group(1))
+                while stack and stack[-1][0] >= level:
+                    stack.pop()
+                stack.append((level, m.group(2).strip()))
+                start, path = offset, [h for _, h in stack]
+        offset += len(line)
+    if len(body) > start:
+        sections.append((start, path, body[start:]))
+    return sections
+
+
+def chunk_by_headings(
+    body: str,
+    clean: Callable[[str], str],
+    title: str,
+    description: Optional[str],
+    file_path: str,
+    chunk_size: int = 2000,
+    chunk_overlap: int = 400,
+    metadata: Optional[Dict[str, Any]] = None,
+) -> List[Chunk]:
+    """Chunks that start at headings and say where they come from.
+
+    Adjacent sections merge until a chunk would pass ``chunk_size``; a longer
+    section is split with the sliding window. The first chunk starts with the
+    description, as whole notes do. Later chunks start with the note title
+    and the heading path of their first section (DEC-111 left titles on
+    continuation chunks untested). Offsets point into the raw body, so the
+    reranker reads from where the chunk starts.
+    """
+    groups: List[Tuple[int, int, List[str], str]] = []  # raw start, raw end, path, cleaned text
+    for raw_start, path, raw in split_sections(body):
+        text = clean(raw)
+        if not text:
+            continue
+        raw_end = raw_start + len(raw)
+        if groups and len(groups[-1][3]) + 1 + len(text) <= chunk_size:
+            g = groups[-1]
+            groups[-1] = (g[0], raw_end, g[2], f"{g[3]} {text}")
+        else:
+            groups.append((raw_start, raw_end, path, text))
+
+    pieces: List[Tuple[int, int, List[str], str]] = []
+    for raw_start, raw_end, path, text in groups:
+        if len(text) <= chunk_size:
+            pieces.append((raw_start, raw_end, path, text))
+            continue
+        # Map window offsets in the cleaned text back to the raw section
+        scale = (raw_end - raw_start) / len(text)
+        for w in chunk_document(text, file_path, chunk_size, chunk_overlap):
+            piece = w.content
+            # Whole words: drop a word cut at either edge of the window
+            if w.start_offset > 0 and not text[w.start_offset - 1].isspace():
+                piece = piece.split(" ", 1)[-1]
+            if w.end_offset < len(text) and not text[w.end_offset].isspace():
+                piece = piece.rsplit(" ", 1)[0]
+            pieces.append((raw_start + int(w.start_offset * scale),
+                           raw_start + int(w.end_offset * scale), path, piece))
+
+    chunks = []
+    for i, (raw_start, raw_end, path, text) in enumerate(pieces):
+        if i == 0:
+            prefix = description
+        else:
+            prefix = " > ".join([title] + [h for h in path if h != title])
+        content = f"{prefix}. {text}" if prefix else text
+        chunks.append(Chunk(content=content, chunk_index=i, chunk_total=len(pieces),
+                            start_offset=raw_start, end_offset=raw_end,
+                            file_path=file_path, metadata=metadata or {}))
     return chunks
 
 

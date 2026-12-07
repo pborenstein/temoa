@@ -1002,7 +1002,8 @@ class SynthesisClient:
                     "chunking_enabled": enable_chunking,
                     "chunk_size": chunk_size if enable_chunking else None,
                     "chunk_overlap": chunk_overlap if enable_chunking else None,
-                    "chunk_threshold": chunk_threshold if enable_chunking else None
+                    "chunk_threshold": chunk_threshold if enable_chunking else None,
+                    "chunk_strategy": self.pipeline.reader.chunk_strategy if enable_chunking else None,
                 }
 
                 self.pipeline.store.save_embeddings(embeddings, metadata, model_info)

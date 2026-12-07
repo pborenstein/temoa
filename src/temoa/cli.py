@@ -388,9 +388,11 @@ def index(vault, force, model, enable_chunking, chunk_size, chunk_overlap, chunk
             model=embedding_model,
             storage_dir=storage_dir
         )
+        from .config import apply_chunk_strategy
+        strategy = apply_chunk_strategy(client, config)
 
         if enable_chunking:
-            click.echo(f"Chunking: size={chunk_size}, overlap={chunk_overlap}, threshold={chunk_threshold}")
+            click.echo(f"Chunking: {strategy}, size={chunk_size}, overlap={chunk_overlap}, threshold={chunk_threshold}")
             click.echo()
 
         with click.progressbar(length=100, label='Indexing') as bar:
@@ -455,6 +457,8 @@ def reindex(vault, force, model, enable_chunking, chunk_size, chunk_overlap, chu
             model=embedding_model,
             storage_dir=storage_dir
         )
+        from .config import apply_chunk_strategy
+        apply_chunk_strategy(client, config)
 
         if log_format:
             result = client.reindex(

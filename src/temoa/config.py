@@ -282,3 +282,13 @@ class Config:
             f"Config(vault={self.vault_path}, "
             f"model={self.default_model})"
         )
+
+
+def apply_chunk_strategy(client, config) -> str:
+    """Set the client's reader to the config's index.chunk_strategy ("window" or "headings")."""
+    strategy = getattr(config, "_config", {}).get("index", {}).get("chunk_strategy", "window")
+    reader = getattr(getattr(client, "pipeline", None), "reader", None)
+    if reader is not None:
+        reader.chunk_strategy = strategy
+    return strategy
+

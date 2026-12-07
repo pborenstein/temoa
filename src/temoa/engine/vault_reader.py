@@ -7,7 +7,7 @@ from typing import Dict, List, Optional, Tuple
 import logging
 from tqdm import tqdm
 from nahuatl_frontmatter import parse_content
-from .chunking import should_chunk, chunk_document
+from .chunking import should_chunk, chunk_document, chunk_by_headings
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +56,9 @@ class VaultReader:
     def __init__(self, vault_root: Path):
         """Initialize with vault root directory."""
         self.vault_root = Path(vault_root)
+        # "window" (fixed-size sliding window) or "headings"; the indexing
+        # commands set it from index.chunk_strategy
+        self.chunk_strategy = "window"
         if not self.vault_root.exists():
             raise ValueError(f"Vault root does not exist: {vault_root}")
         
@@ -288,13 +291,20 @@ class VaultReader:
                 )]
 
             # Chunk the content
-            chunks = chunk_document(
-                content=embedding_content,
-                file_path=str(file_path),
-                chunk_size=chunk_size,
-                chunk_overlap=chunk_overlap,
-                metadata=frontmatter
-            )
+            if self.chunk_strategy == "headings":
+                chunks = chunk_by_headings(
+                    content, self.clean_content, str(title), description,
+                    file_path=str(file_path), chunk_size=chunk_size,
+                    chunk_overlap=chunk_overlap, metadata=frontmatter,
+                )
+            else:
+                chunks = chunk_document(
+                    content=embedding_content,
+                    file_path=str(file_path),
+                    chunk_size=chunk_size,
+                    chunk_overlap=chunk_overlap,
+                    metadata=frontmatter
+                )
 
             # Convert chunks to VaultContent objects
             vault_contents = []
