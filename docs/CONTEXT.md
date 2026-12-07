@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-12-07
-last_commit: 2770693
+last_commit: c5ff992
 branch: main
 ---
 
@@ -15,7 +15,10 @@ Review Priority 3, models and chunking. Heading chunks are live for amoxtli (DEC
 
 ## Active Tasks
 
-- [ ] Newer embedder vs all-mpnet-base-v2 (test index, pooled grading, eval; extensible `ModelRegistry`)
+- [ ] Newer embedder vs all-mpnet-base-v2
+  - [x] Query/document prompts per model; arctic-m-v1.5, bge-base-v1.5, granite-r2 registered (c5ff992)
+  - [ ] Test indexes for arctic and granite (building: scratchpad `emb/build.sh`, heading chunks)
+  - [ ] Pool top 10s of the 54 judged searches, grade ungraded notes blind, eval, decide
 - [ ] Storage and structure (review Priority 3 item 11)
 
 ## Blockers
@@ -34,4 +37,4 @@ None.
 
 ## Next Session
 
-A newer embedding model against all-mpnet-base-v2, with the same test-index and pooled-grading method.
+If the scratchpad builds are gone, rerun them (configs: copy of live config with `index_path` and `default_model` changed). Then pool, grade, eval.

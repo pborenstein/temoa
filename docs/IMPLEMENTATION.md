@@ -118,7 +118,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Time boost follows symlinked notes — Entry 129
 - [x] Review Priority 3, rerankers: configurable cross-encoder, eval `--rerank-model`; L-12, mxbai, bge no better than L-6 and 2-4x slower — DEC-120, Entry 130
 - [x] Review Priority 3, heading chunks: test index, pooled grading of 246 notes; hybrid recall@10 0.765 to 0.812, floods 2 to 0; live for amoxtli — DEC-121, Entry 131
-- [ ] Review Priority 3, newer embedder vs all-mpnet-base-v2 (test index, eval; extensible `ModelRegistry`)
+- [ ] Review Priority 3, newer embedder vs all-mpnet-base-v2 (test index, eval; extensible `ModelRegistry`). Prompts and candidates registered (c5ff992); arctic and granite test indexes next
 - [ ] Review Priority 3, storage and structure: merge `SynthesisClient` with `engine/pipeline.py`, dead code, SQLite FTS5 candidate
 - [x] `temoa index`, `temoa stats` and `/health` count notes as files, not index entries
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
