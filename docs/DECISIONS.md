@@ -934,3 +934,37 @@ Strip temoa to a pure search engine:
 
 **See Also**: DEC-111, DEC-120, ARCHITECTURAL-REVIEW-2026-12.md item 10
 
+
+## DEC-122: Keep all-mpnet-base-v2; Pad Batches to Multiples of 64 Tokens (2026-12-07)
+
+**Status**: Proposed (Claude, 2026-12-07, working on its own at Philip's request). Nothing live changed except the padding
+
+**Context**:
+- Review Priority 3 item 10, last part: a newer embedder against all-mpnet-base-v2, on a test index, with pooled grading (the DEC-121 method)
+- Instruction-trained retrievers need a query prefix, which the engine had no place for
+- Every attempt to build a test index ran out of MPS memory: driver memory grew 1.3 GiB per 256 texts of varied length and `torch.mps.empty_cache()` did not return it. Each distinct padded batch shape keeps its own memory
+
+**Decision**:
+1. `ModelSpec` gains `query_prompt`, `document_prompt` and `max_tokens`. `embed_text` (queries) and `embed_texts` (indexed text) pass the prompts to `encode` (c5ff992). Adding a model is one registry entry
+2. The tokenizer pads each batch to a multiple of 64 tokens (`_PadToMultiple`, f4adc30). Builds level off at 6.6 GiB and embeddings are unchanged (padding is masked; live model output differs by 1e-7)
+3. amoxtli keeps all-mpnet-base-v2. Snowflake arctic-embed-m-v1.5, BAAI bge-base-en-v1.5 and IBM granite-embedding-english-r2 stay registered so they can be built again; granite reads at most 512 tokens
+
+**Alternatives** (54 judged searches, philip + claude, after two pooled gradings: 188 notes from arctic and live, 34 relevant; 145 more from granite, 10 relevant):
+
+| Index | Hybrid recall@10 | Right first (hybrid) | Semantic recall@10 | Floods (hybrid) | Build |
+|:--|--:|--:|--:|--:|--:|
+| all-mpnet-base-v2 (live) | 0.696 | 47 | 0.625 | 0 | 37 min |
+| arctic-embed-m-v1.5 | 0.693 | 46 | 0.667 | 2 | 45 min |
+| granite-embedding-english-r2 (512) | 0.686 | 45 | 0.632 | 1 | 92 min |
+
+- Arctic against live, hybrid: 12 searches better, 11 worse. Its semantic lead (0.04) does not carry into hybrid, the mode agents use
+- Granite ranked empty notes (blank daily notes, empty logs) into the top 10 of about ten searches; 7% of its new results were relevant against 18% for arctic. At 1024 tokens a build ran 26 s per batch (7 h)
+- bge-base was not built: same size and query prompt as arctic, which is its successor
+
+**Consequences**:
+- Recall is lower than DEC-121's 0.812 because the grading added 44 relevant notes to the judged set; the numbers above are comparable with each other, not with earlier entries
+- Search time is unchanged across the three
+- Entry 129 moved the cross-encoder to CPU because memory grew per search on MPS. The same per-shape cause is likely; padding might let it go back to MPS (untested)
+- The grader was Claude, blind to the index
+
+**See Also**: DEC-120, DEC-121, Entry 129, ARCHITECTURAL-REVIEW-2026-12.md item 10

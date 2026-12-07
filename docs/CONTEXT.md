@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-12-07
-last_commit: b5543cc
+last_commit: a6fdddc
 branch: main
 ---
 
@@ -10,19 +10,15 @@ branch: main
 
 ## Current Focus
 
-Review Priority 3, models and chunking. Heading chunks are live for amoxtli (DEC-121, Entry 131): hybrid recall@10 0.765 to
-0.812, floods 2 to 0. Rerankers stayed as they were (DEC-120).
+Review Priority 3, models and chunking, is done. Newer embedders (arctic-embed-m-v1.5, granite-r2) came out within noise of
+all-mpnet-base-v2 after pooled grading; mpnet stays (DEC-122, Entry 132). Heading chunks are live (DEC-121).
 
 ## Active Tasks
 
-- [ ] Newer embedder vs all-mpnet-base-v2
-  - [x] Query/document prompts per model; arctic-m-v1.5, bge-base-v1.5, granite-r2 registered (c5ff992)
-  - [x] MPS fix: pad batches to multiples of 64 tokens (f4adc30); driver memory grew per padded shape and arctic builds failed
-  - [x] Arctic test index (45 min, 33,336 entries). Before grading: hybrid recall 0.711 vs live 0.780
-  - [x] Pooled arctic + live top 10s; graded 188 notes blind (34 relevant). After: hybrid live 0.715 / arctic 0.712, 12 searches better and 11 worse; semantic arctic 0.672 vs 0.630. Right-first 47 vs 46. No case for arctic
-  - [ ] Granite test index at 512 tokens (1024 ran 26 s/batch); building, ~80 min; then pool granite alone (`pool.py run`, `pool.py batch`), grade, eval
-  - [ ] Pool top 10s of the 54 judged searches, grade ungraded notes blind, eval, decide
+- [ ] Philip to review DEC-122 (Claude's call, made alone)
 - [ ] Storage and structure (review Priority 3 item 11)
+- [ ] Cross-encoder back on MPS now that batches pad to 64 tokens (Entry 129 growth likely the same cause)
+- [ ] Empty notes in the index: granite surfaced blank daily notes and logs; should they be indexed?
 
 ## Blockers
 
@@ -30,14 +26,13 @@ None.
 
 ## Context
 
-- Eval on 54 judged searches, hybrid: right note first 46 of 54, recall@10 0.812, 0 floods, 0.70 s median. ±1-2 searches is noise
-- A new setup surfaces ungraded notes that count as misses. Method that worked: test index, pool both top 10s, grade the ungraded notes blind (`judge_batch.py record` format), then compare
-- Test index: `TEMOA_CONFIG_PATH` at a config with its own `index_path` and `TEMOA_SEARCH_LOG` at the live log. Full amoxtli build: 37 minutes
-- Rollback of DEC-121: drop `index.chunk_strategy` from `~/.config/temoa/config.json`, run `temoa index`
-- The Bash tool runs zsh: script multi-option runs in bash with arrays
-- The `:45` cron reindexes amoxtli: test before `:45`. After any `.py` change: `launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`
+- Eval on 54 judged searches, hybrid, live: right note first 47 of 54, recall@10 0.696, 0 floods. Recall fell from 0.812 because grading added 44 relevant notes; compare only within DEC-122
+- Pooled grading: test index, replay judged searches on each index, grade the ungraded top-10 notes blind (`judge_batch.py record` format). The pooling script was in the session scratchpad; it is short to rewrite (see Entry 132)
+- Test index: `TEMOA_CONFIG_PATH` at a config with its own `index_path` and `default_model`, `TEMOA_SEARCH_LOG` at the live log. Builds: mpnet 37 min, arctic 45, granite 92
+- MPS: each distinct tensor shape keeps driver memory; `empty_cache()` does not free it. Pad to fixed multiples
+- The `:45` cron reindexes amoxtli. After any `.py` change: `launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`
 - Probe searches: `TEMOA_CALLER=probe`. Don't ask Philip to grade results; report in plain words
 
 ## Next Session
 
-If the scratchpad builds are gone, rerun them (configs: copy of live config with `index_path` and `default_model` changed). Then pool, grade, eval.
+Review Priority 3 item 11 (storage and structure), or one of the two follow-ups above.
