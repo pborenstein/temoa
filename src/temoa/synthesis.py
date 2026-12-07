@@ -220,6 +220,24 @@ def _to_bm25_documents(vault_content) -> List[Dict[str, Any]]:
     ]
 
 
+def _entry_metadata(content) -> Dict[str, Any]:
+    """The index metadata stored for one VaultContent (a note or one of its chunks)."""
+    return {
+        "relative_path": content.relative_path,
+        "title": content.title,
+        "tags": content.tags,
+        "created_date": content.created_date,
+        "modified_date": content.modified_date,
+        "content_length": len(content.content),
+        "frontmatter": content.frontmatter,
+        "is_chunk": content.is_chunk,
+        "chunk_index": content.chunk_index,
+        "chunk_total": content.chunk_total,
+        "chunk_start": content.chunk_start,
+        "chunk_end": content.chunk_end,
+    }
+
+
 class SynthesisError(SearchError):
     """Synthesis operation failed"""
     pass
@@ -1044,24 +1062,7 @@ class SynthesisClient:
                 texts = [content.content for content in vault_content]
                 embeddings = self.engine.embed_texts(texts, show_progress=show_progress)
 
-                metadata = []
-                for content in vault_content:
-                    meta = {
-                        "relative_path": content.relative_path,
-                        "title": content.title,
-                        "tags": content.tags,
-                        "created_date": content.created_date,
-                        "modified_date": content.modified_date,
-                        "content_length": len(content.content),
-                        "frontmatter": content.frontmatter,
-                        # Chunk metadata
-                        "is_chunk": content.is_chunk,
-                        "chunk_index": content.chunk_index,
-                        "chunk_total": content.chunk_total,
-                        "chunk_start": content.chunk_start,
-                        "chunk_end": content.chunk_end
-                    }
-                    metadata.append(meta)
+                metadata = [_entry_metadata(content) for content in vault_content]
 
                 model_info = {
                     "model_name": self.engine.model_name,
@@ -1151,24 +1152,7 @@ class SynthesisClient:
                     texts = [content.content for content in changed_files]
                     embeddings = self.engine.embed_texts(texts, show_progress=show_progress)
 
-                    metadata = []
-                    for content in changed_files:
-                        meta = {
-                            "relative_path": content.relative_path,
-                            "title": content.title,
-                            "tags": content.tags,
-                            "created_date": content.created_date,
-                            "modified_date": content.modified_date,
-                            "content_length": len(content.content),
-                            "frontmatter": content.frontmatter,
-                            # Chunk metadata
-                            "is_chunk": content.is_chunk,
-                            "chunk_index": content.chunk_index,
-                            "chunk_total": content.chunk_total,
-                            "chunk_start": content.chunk_start,
-                            "chunk_end": content.chunk_end
-                        }
-                        metadata.append(meta)
+                    metadata = [_entry_metadata(content) for content in changed_files]
 
                     # Merge with existing embeddings
                     self._merge_embeddings(embeddings, metadata, changes)
