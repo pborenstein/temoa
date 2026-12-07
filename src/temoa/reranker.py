@@ -64,7 +64,9 @@ class CrossEncoderReranker:
         # CPU, not MPS: each query's pairs pad to a different length, and MPS
         # keeps memory for every new shape. On MPS the process grew about
         # 0.3 GB per search and died at the 20 GB cap; on CPU it stays flat
-        # at the same speed.
+        # at the same speed. Padding to a multiple of 128 tokens stops the
+        # growth, but the server then holds 3.9 GB instead of 2.2 GB for
+        # about 15% faster reranking (Entry 140), so it stays on CPU.
         # Raw logits, no sigmoid: some rerankers (bge, mxbai) squash scores
         # to 0-1 by default, where the time boost's fixed addend would
         # outweigh relevance. Logits keep every model on the scale the boost

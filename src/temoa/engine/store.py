@@ -131,8 +131,10 @@ class EmbeddingStore:
         tmps = (tmp_emb, tmp_meta, tmp_index)
         try:
             # Pass a file object to np.save so it doesn't append a second ".npy".
+            # float16 halves the file and the memory it takes once loaded;
+            # rankings on the judged searches are unchanged (Entry 140).
             with open(tmp_emb, "wb") as f:
-                np.save(f, embeddings)
+                np.save(f, np.asarray(embeddings, dtype=np.float16))
             with open(tmp_meta, "w") as f:
                 json.dump(pack_metadata(metadata), f, default=str, separators=(",", ":"))
             with open(tmp_index, "w") as f:

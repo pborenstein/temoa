@@ -179,8 +179,8 @@ def test_semantic_candidate_pool_counts_notes_not_chunks(tmp_path):
     assert results[0]["similarity_score"] == pytest.approx(1.0)
 
 
-def test_similarities_one_product_no_matrix_copy():
-    """similarities scores every row in one product, handles zero vectors, and never copies the matrix."""
+def test_similarities_chunked_float16_no_full_copy():
+    """similarities scores float16 rows chunk by chunk, handles zero vectors, and never copies the whole matrix."""
     import numpy as np
     from unittest.mock import patch
     from temoa.engine.engine import EmbeddingEngine
@@ -190,19 +190,22 @@ def test_similarities_one_product_no_matrix_copy():
     class Spy(np.ndarray):
         def __getitem__(self, key):
             result = super().__getitem__(key)
-            if isinstance(result, np.ndarray) and result.ndim == 2 and result.shape[0] > 1:
-                two_d_slices.append(result.shape)
+            if isinstance(result, np.ndarray) and result.ndim == 2:
+                two_d_slices.append(result.shape[0])
             return result
 
     engine = EmbeddingEngine("test-model")
-    embeddings = np.array([[1.0, 0.0], [0.0, 2.0], [0.0, 0.0], [3.0, 3.0]], dtype=np.float32).view(Spy)
+    embeddings = np.array([[1.0, 0.0], [0.0, 2.0], [0.0, 0.0], [3.0, 3.0], [-1.0, 0.0]],
+                          dtype=np.float16).view(Spy)
     query = np.array([1.0, 0.0], dtype=np.float32)
 
-    scores = engine.similarities(query, embeddings)
+    with patch("temoa.engine.engine.SIMILARITY_CHUNK", 2):
+        scores = engine.similarities(query, embeddings)
 
-    assert scores.tolist() == pytest.approx([1.0, 0.0, 0.0, 2 ** -0.5])
-    assert two_d_slices == []  # the embedding matrix is never sliced into a 2-D copy
-    assert engine.similarities(query, np.empty((0, 2), dtype=np.float32)).size == 0
+    assert scores.dtype == np.float32
+    assert scores.tolist() == pytest.approx([1.0, 0.0, 0.0, 2 ** -0.5, -1.0], abs=1e-3)
+    assert two_d_slices and max(two_d_slices) <= 2  # one chunk at a time
+    assert engine.similarities(query, np.empty((0, 2), dtype=np.float16)).size == 0
 
 
 def test_atomic_embedding_save_leaves_no_tmp_and_preserves_old_on_failure(tmp_path, monkeypatch):
@@ -218,6 +221,7 @@ def test_atomic_embedding_save_leaves_no_tmp_and_preserves_old_on_failure(tmp_pa
     assert sorted(p.name for p in tmp_path.iterdir()) == [
         "embeddings.npy", "index.json", "metadata.json"
     ]
+    assert np.load(tmp_path / "embeddings.npy").dtype == np.float16
 
     # Simulate a failure while writing metadata.json.tmp; existing index must survive
     import json as _json

@@ -11,6 +11,7 @@ from sentence_transformers import SentenceTransformer
 logger = logging.getLogger(__name__)
 
 PAD_MULTIPLE = 64  # tokens; see _PadToMultiple
+SIMILARITY_CHUNK = 4096  # rows per float32 block in similarities()
 
 
 class _PadToMultiple:
@@ -116,15 +117,21 @@ class EmbeddingEngine:
     ) -> np.ndarray:
         """Cosine similarity between query_embedding and every row of embeddings.
 
-        One matrix-vector product; no copy of ``embeddings`` is made.
+        The index is stored as float16, which numpy multiplies slowly and
+        would upcast whole for a float32 query. Work in float32 one chunk of
+        rows at a time instead: a few MB of scratch, never a full copy.
         """
         if len(embeddings) == 0:
             return np.empty(0, dtype=np.float32)
 
-        dots = embeddings @ query_embedding
-        denom = np.linalg.norm(embeddings, axis=1) * np.linalg.norm(query_embedding)
-
+        query = np.asarray(query_embedding, dtype=np.float32)
+        q_norm = np.linalg.norm(query)
         scores = np.zeros(len(embeddings), dtype=np.float32)
-        nonzero = denom > 0
-        scores[nonzero] = dots[nonzero] / denom[nonzero]
+        for start in range(0, len(embeddings), SIMILARITY_CHUNK):
+            rows = np.asarray(embeddings[start:start + SIMILARITY_CHUNK], dtype=np.float32)
+            dots = rows @ query
+            denom = np.linalg.norm(rows, axis=1) * q_norm
+            nonzero = denom > 0
+            chunk = scores[start:start + len(rows)]
+            chunk[nonzero] = dots[nonzero] / denom[nonzero]
         return scores
