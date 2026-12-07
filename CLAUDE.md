@@ -2,9 +2,9 @@
 
 > **Purpose**: Context and guidance for Claude AI across development sessions.
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-12-07
 **Project Status**: Search Quality Experimentation — Pure Search Engine
-**Current Version**: 2.3.0
+**Current Version**: 3.0.0
 **Current Branch**: `main`
 
 ---

@@ -7,18 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-07
+
+A search-quality and footprint release. It is a major version because the server now serves one vault: `temoa vaults`, `/vaults` and the `vault` parameter are gone. Every change was measured against judged searches with `temoa eval`, and Claude grades new results in batches to grow that set. Long notes are now cut at headings, hybrid is the default mode, and query filters run before retrieval. Newer embedding models and rerankers were tested and the current ones kept. Keyword search moved from a pickled rank_bm25 index to SQLite FTS5, and `metadata.json` stores each note's fields once: the server's memory went from 2.1 GB to 1.7 GB.
+
 ### Added
 
-- `search.rerank_text` (`title`, the default, or `content`) and `search.rerank_text_chars`: let the cross-encoder read the note instead of its title. `temoa eval --rerank-text` compares them
-- `index.enable_chunking`: default for chunking in `temoa index`, `temoa reindex` and `POST /reindex`; `--enable-chunking`/`--no-chunking` override. Incremental reindex had been dropping chunking from every changed note
-- `docs/MISS-ANALYSIS.md`: why relevant notes miss the top 10
+- `index.chunk_strategy: headings` cuts long notes at headings, with title and heading on later chunks. On amoxtli, hybrid recall@10 went from 0.765 to 0.812 and floods from 2 to 0 (DEC-121) ([858d9df](https://github.com/pborenstein/temoa/commit/858d9df))
+- `index.exclude`: vault-relative globs left out of the index (`log/**`, `clauding/*.md`); `temoa reindex` drops newly excluded notes, and `temoa eval` leaves out judgments on them (DEC-123) ([7934555](https://github.com/pborenstein/temoa/commit/7934555))
+- `search.rerank_model` and `temoa eval --rerank-model`: choose and compare cross-encoders (DEC-120) ([ab9d587](https://github.com/pborenstein/temoa/commit/ab9d587))
+- `search.rerank_text` (`title` or `content`) and `search.rerank_text_chars`: let the cross-encoder read the note instead of its title; `temoa eval --rerank-text` compares them ([2386c7f](https://github.com/pborenstein/temoa/commit/2386c7f))
+- `index.enable_chunking`: default for chunking in `temoa index`, `temoa reindex` and `POST /reindex`; `--enable-chunking`/`--no-chunking` override ([2386c7f](https://github.com/pborenstein/temoa/commit/2386c7f))
+- Embedding models can carry query and document prompts and a token cap; arctic-embed-m-v1.5, bge-base-en-v1.5 and granite-embedding-english-r2 are registered. Measured against all-mpnet-base-v2, none did better (DEC-122) ([3e53649](https://github.com/pborenstein/temoa/commit/3e53649))
+- `temoa review sheet` / `temoa review record`: grade judged searches in an Obsidian note ([f68e827](https://github.com/pborenstein/temoa/commit/f68e827))
+- `scripts/judge_batch.py`: Claude grades logged searches in batches, to grow the eval set ([8cde8c9](https://github.com/pborenstein/temoa/commit/8cde8c9)) ([ea1bef1](https://github.com/pborenstein/temoa/commit/ea1bef1))
+- `scripts/pool_indexes.py`: compare two indexes by pooled, blind grading
+- Search output says how to record a judgment ([67356f8](https://github.com/pborenstein/temoa/commit/67356f8))
+- Harvest review rejections; 23 noisy missed judgments removed ([e66ec7e](https://github.com/pborenstein/temoa/commit/e66ec7e))
+
+### Changed
+
+- Hybrid is the default search mode (`search.hybrid_enabled: true`; `--semantic` for semantic only). Filtered searches keep weak matches, and hidden and inactive notes leave the pool before retrieval (DEC-117, DEC-118, DEC-119) ([4b11ae1](https://github.com/pborenstein/temoa/commit/4b11ae1))
+- Query filters (`--type`, `--tag`, `--prop`, `--path`, `--file`) select notes from the index metadata before retrieval, so a rare type or tag no longer has to rank into the candidate pool (DEC-116) ([6e0bc6f](https://github.com/pborenstein/temoa/commit/6e0bc6f))
+- Keyword search runs on SQLite FTS5 (`.temoa/keyword_index.db`) instead of a pickled rank_bm25 index: 423 MB less memory, ranking within noise, and incremental reindex updates only changed notes (DEC-124) ([1ef207b](https://github.com/pborenstein/temoa/commit/1ef207b))
+- `metadata.json` stores each note's fields once: 32 MB to 8.8 MB on disk, about 100 MB less memory. Old files still load (DEC-125) ([9874031](https://github.com/pborenstein/temoa/commit/9874031))
+- One vault per server; `--vault FOLDER` searches any folder in-process (DEC-114) ([10b8733](https://github.com/pborenstein/temoa/commit/10b8733))
+- The server keeps the embedding index in memory and rereads it only when its files change ([9536b69](https://github.com/pborenstein/temoa/commit/9536b69))
+- Server handlers run on worker threads, with shared caches locked ([7c37a61](https://github.com/pborenstein/temoa/commit/7c37a61))
+- Description snippets are read only for returned notes, and hybrid embeds the query once (DEC-115) ([e25f914](https://github.com/pborenstein/temoa/commit/e25f914)) ([75d7079](https://github.com/pborenstein/temoa/commit/75d7079))
+- BM25 ranks on its own, without the post-hoc tag boost; tokens split on word boundaries; the semantic pool counts notes, not chunks ([e154961](https://github.com/pborenstein/temoa/commit/e154961))
+- Every cross-encoder scores in logits, so the time boost means the same for each ([6f97ae0](https://github.com/pborenstein/temoa/commit/6f97ae0))
+- The cross-encoder runs on CPU: on MPS memory grew about 0.3 GB per search ([404aa97](https://github.com/pborenstein/temoa/commit/404aa97))
+- Notes with no body embed their title with their description ([37dcdab](https://github.com/pborenstein/temoa/commit/37dcdab))
+- `SynthesisClient` builds the embedding engine, reader and store itself; `engine/pipeline.py` is gone ([9d332bd](https://github.com/pborenstein/temoa/commit/9d332bd))
+- `SearchLog` uses stdlib `sqlite3` ([6280c25](https://github.com/pborenstein/temoa/commit/6280c25))
+
+### Removed
+
+- **BREAKING**: `temoa vaults`, the `/vaults` endpoint and the `vault` query parameter; a `vaults` key in config is ignored (DEC-114) ([10b8733](https://github.com/pborenstein/temoa/commit/10b8733))
+- Notes with no body and no description are no longer indexed ([7934555](https://github.com/pborenstein/temoa/commit/7934555))
+- About 270 lines of dead code, including the pickled BM25 index, an `IndexError` class that shadowed the builtin and the unused `tag_boost` option ([e3bef29](https://github.com/pborenstein/temoa/commit/e3bef29)) ([1ef207b](https://github.com/pborenstein/temoa/commit/1ef207b))
+- Dependencies `rank-bm25`, `aiosqlite`, `pyyaml`, `beautifulsoup4`, `python-frontmatter`, `obsidiantools` ([8f24f62](https://github.com/pborenstein/temoa/commit/8f24f62)) ([6280c25](https://github.com/pborenstein/temoa/commit/6280c25))
 
 ### Fixed
 
-- Incremental reindex never chunked changed notes, whatever the setting
-- Incremental reindex assumed one index entry per note: deleting a chunked note left its other chunks behind, and modifying one left stale chunks beside the new entry. The merge now replaces every entry of a changed note
-- `--json` results no longer include `content` (full note text on hybrid's BM25 hits) or `rerank_text`; hybrid output for 10 results went from 59 KB to 20 KB
-- `scripts/import_harvest.py` no longer imports agent context files (`CLAUDE.md`, `clauding/memory/`) as missed answers
+- Index builds on MPS ran out of memory: each padded batch length kept its own driver memory. Batches now pad to multiples of 64 tokens ([83c9d59](https://github.com/pborenstein/temoa/commit/83c9d59)) ([fdaeabc](https://github.com/pborenstein/temoa/commit/fdaeabc)) ([01616a7](https://github.com/pborenstein/temoa/commit/01616a7))
+- An unreadable note's modification time made the time boost raise `NameError` and fail the search ([ccc829c](https://github.com/pborenstein/temoa/commit/ccc829c))
+- Incremental reindex never chunked changed notes, and left stale chunks behind when a chunked note changed or was deleted ([f7ad169](https://github.com/pborenstein/temoa/commit/f7ad169))
+- Time boost followed neither symlinked notes nor future modification times correctly ([3a04f64](https://github.com/pborenstein/temoa/commit/3a04f64)) ([5316e12](https://github.com/pborenstein/temoa/commit/5316e12))
+- A snippet whose only period came early was emptied instead of cut at a word ([34b43bb](https://github.com/pborenstein/temoa/commit/34b43bb))
+- `temoa stats` and `/health` counted index entries as files ([7054864](https://github.com/pborenstein/temoa/commit/7054864))
+- `--vault` took only an existing path, and some paths used `default_model` instead of the vault's model ([39252c1](https://github.com/pborenstein/temoa/commit/39252c1))
+- `temoa vaults` read a Config attribute that doesn't exist ([d2cb171](https://github.com/pborenstein/temoa/commit/d2cb171))
+- The uv tool install resolved newer libraries than `uv.lock` ([ecec575](https://github.com/pborenstein/temoa/commit/ecec575))
+- `--json` results no longer include `content` or `rerank_text`; hybrid output for 10 results went from 59 KB to 20 KB
+- Harvest and judge-batch: agent context files were imported as judgments, unrelated grep output counted, and development probes were picked ([8ed2808](https://github.com/pborenstein/temoa/commit/8ed2808)) ([9c880df](https://github.com/pborenstein/temoa/commit/9c880df)) ([7e579de](https://github.com/pborenstein/temoa/commit/7e579de))
 
 ## [2.3.0] - 2026-11-28
 
@@ -169,7 +212,8 @@ macOS launchd service management.
 - Per-vault filter state management ([2b6a36a](https://github.com/pborenstein/temoa/commit/2b6a36a))
 - Query expansion disabled by default based on production usage ([79aa611](https://github.com/pborenstein/temoa/commit/79aa611))
 
-[Unreleased]: https://github.com/pborenstein/temoa/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/pborenstein/temoa/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/pborenstein/temoa/compare/v2.3.0...v3.0.0
 [2.3.0]: https://github.com/pborenstein/temoa/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/pborenstein/temoa/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/pborenstein/temoa/compare/v2.0.0...v2.1.0

@@ -13,7 +13,7 @@
 **Created**: 2025-11-18
 **Status**: Search Quality Experimentation 🔵 ACTIVE
 **Last Updated**: 2026-12-04
-**Current Version**: 2.3.0
+**Current Version**: 3.0.0
 **Current Branch**: `main`
 
 ---
