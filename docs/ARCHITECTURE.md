@@ -46,7 +46,8 @@ The side that ran the search writes one row to the search log and returns its id
 | `search_core.py` | `SearchOptions`, `run_search()`, `SearchOutcome` |
 | `pipeline.py` | Post-retrieval stages over a mutable `SearchContext` |
 | `server_filters.py` | Type, tag, property, path and file filters; the pre-retrieval file filter |
-| `synthesis.py` | `SynthesisClient`: semantic, BM25 and hybrid retrieval over one vault |
+| `synthesis.py` | `SynthesisClient`: owns one vault's embedding engine, reader, store and BM25 index; semantic, BM25 and hybrid retrieval; full and incremental indexing |
+| `snippets.py` | Descriptions for notes without a frontmatter one: the start of the body |
 | `bm25_index.py` | BM25 keyword index; reloads when its files change on disk |
 | `reranker.py` | Cross-encoder (`ms-marco-MiniLM-L-6-v2`) |
 | `query_expansion.py` | TF-IDF expansion for queries under three words |
@@ -56,7 +57,7 @@ The side that ran the search writes one row to the search log and returns its id
 
 | Module | Role |
 |:-------|:-----|
-| `engine/` | Embedding engine: model registry, vault reader, chunking, vector store |
+| `engine/` | Building blocks `SynthesisClient` uses: embedding engine and model registry, vault reader, chunking, vector store |
 | `storage.py` | Where a vault's index lives; refuses to overwrite another vault's index |
 | `search_log.py` | SQLite search log and judgments, schema migration, `search_log_path()` |
 | `evaluation.py` | `temoa eval` metrics: recall@10, reciprocal rank, flood |

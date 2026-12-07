@@ -122,7 +122,8 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [ ] Cross-encoder back on MPS? Entry 129's per-search memory growth is likely the per-shape cause DEC-122 fixed for embeddings
 - [x] `index.exclude` globs; amoxtli drops `log/`, transcripts, agent memory and `clauding/` working files (113 files); empty notes skipped; eval leaves out excluded judgments — DEC-123
 - [x] Notes with no body embed "title. description" (18 notes); probes and eval unchanged, the reranker already reads titles — DEC-123, Entry 133
-- [ ] Review Priority 3, storage and structure: merge `SynthesisClient` with `engine/pipeline.py`, dead code, SQLite FTS5 candidate
+- [x] Review Priority 3, storage and structure: `SynthesisClient` owns engine, reader and store (`engine/pipeline.py` gone); 273 lines of dead code; one metadata builder; 4 unused dependencies dropped; time boost NameError fixed — Entry 134
+- [ ] SQLite FTS5 as home for metadata, chunk text and keyword search (review item 11, last part): measure before deciding
 - [x] `temoa index`, `temoa stats` and `/health` count notes as files, not index entries
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)

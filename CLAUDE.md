@@ -65,8 +65,9 @@ temoa/
 │   ├── pipeline.py       # Composable post-retrieval pipeline
 │   ├── review.py         # Review sheet: grade judged searches in Obsidian
 │   ├── server_filters.py # Filter functions (type, tag, property, path, file)
-│   ├── synthesis.py      # SynthesisClient wrapper, hybrid search
-│   ├── engine/           # Embedding engine (pipeline, models, store, chunking)
+│   ├── synthesis.py      # SynthesisClient: engine, reader, store; retrieval and indexing
+│   ├── snippets.py       # Body-start descriptions for notes without one
+│   ├── engine/           # Embedding engine, model registry, vault reader, store, chunking
 │   ├── bm25_index.py     # BM25 keyword index
 │   ├── reranker.py       # Cross-encoder re-ranking
 │   ├── query_expansion.py # TF-IDF query expansion
@@ -87,7 +88,7 @@ temoa/
 ## Critical Context: Embedding Engine
 
 **Location**: `src/temoa/engine/` — extracted from the standalone Synthesis project (2026-07), now a regular temoa package
-**Role**: Sentence-transformer embeddings, model registry, vault reader, chunking. `SynthesisClient` (synthesis.py) wraps it and keeps the model in memory.
+**Role**: Sentence-transformer embeddings, model registry, vault reader, chunking. `SynthesisClient` (synthesis.py) builds the engine, reader and store, and keeps the model in memory.
 
 **Embedding models** (`default_model` in config; an index is searched with the model it was built with):
 - `all-mpnet-base-v2` (768d) — amoxtli
@@ -106,7 +107,7 @@ See `docs/IMPLEMENTATION.md` and `docs/CONTEXT.md` for current status.
 
 ### Test Baseline
 
-Run `uv run pytest`. Current: 357 passed, 0 failed, 0 skipped.
+Run `uv run pytest`. Current: 377 passed, 0 failed, 0 skipped.
 
 ---
 

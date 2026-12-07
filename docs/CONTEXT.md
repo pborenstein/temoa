@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-12-07
-last_commit: 419996f
+last_commit: f73fc29
 branch: main
 ---
 
@@ -15,7 +15,8 @@ The amoxtli index now leaves out logs and Claude's working files, and skips empt
 
 ## Active Tasks
 
-- [ ] Storage and structure (review Priority 3 item 11)
+- [x] Item 11 structure: `SynthesisClient` owns engine/reader/store, dead code and 4 unused deps gone, time-boost NameError fixed (Entry 134)
+- [ ] Item 11, last part: SQLite FTS5 for metadata, chunk text and keyword search (measure first)
 - [ ] Cross-encoder back on MPS now that batches pad to 64 tokens (Entry 129 growth likely the same cause)
 
 ## Blockers
@@ -33,4 +34,4 @@ None.
 
 ## Next Session
 
-Review Priority 3 item 11 (storage and structure), or the cross-encoder on MPS.
+Item 11's FTS5 question, or the cross-encoder on MPS. Two stale 2025 BM25 files sit in `.temoa/all-mpnet-base-v2/` (nothing reads them; ask before deleting).

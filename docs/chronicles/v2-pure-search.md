@@ -750,3 +750,21 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-123
 
 **Files**: `engine/vault_reader.py`, `config.py`, `cli.py`, `server.py`, `tests/test_index_exclude.py`, `docs/DEPLOYMENT.md`, `~/.config/temoa/config.json`
+
+## Entry 134: One Index Layer, Dead Code Out (2026-12-07)
+
+**What**: Review Priority 3 item 11, structure part. `SynthesisClient` builds the embedding engine, vault reader and store itself and carries `find_similar`; `engine/pipeline.py` is gone. Dead code, duplicate metadata builders and unused dependencies removed. pyflakes found a time-boost bug.
+
+**Why**: Two layers did one job: `EmbeddingPipeline` only constructed three objects and held two methods, and every caller reached through `client.pipeline`. Philip asked for the merge and the dead code.
+
+**How**:
+- Merge (41d407d): snippet helpers to `snippets.py`; `process_vault` and `clean_stale_entries` went with the module (nothing called them)
+- Dead code (69f15b3), found with vulture and checked by hand: 273 lines, including an `IndexError` class that shadowed the builtin and the `set_score`/`score_view` envelope nothing wrote through
+- Bug (9e3e15a): the time-boost `except` logged an undefined name, so an unreadable note raised `NameError` and failed the search; regression test fails on the old code
+- `_entry_metadata` replaces two copies; pyyaml, beautifulsoup4, python-frontmatter, obsidiantools dropped; `install-tool.sh` rerun (f73fc29)
+- Eval identical before and after (hybrid recall@10 0.697); live search, stats and reindex checked. The class keeps its historical name
+- Not done: SQLite FTS5 (item 11, last part); two 2025 BM25 files in `.temoa/all-mpnet-base-v2/` that nothing reads were left on disk
+
+**Decisions**: none
+
+**Files**: `synthesis.py`, `snippets.py`, `engine/`, `pipeline.py`, `time_scoring.py`, `pyproject.toml`, `uv.lock`, see commits
