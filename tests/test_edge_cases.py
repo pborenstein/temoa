@@ -450,3 +450,24 @@ class TestBM25CorpusEdgeCases:
         results = index.search("josiah", limit=10)
         assert len(results) == 1
         assert results[0]["relative_path"] == "a.md"
+
+
+def test_time_boost_skips_a_note_whose_mtime_cannot_be_read(tmp_path, monkeypatch):
+    """A failed mtime read skips that note's boost instead of raising (the handler named an undefined variable)."""
+    import temoa.time_scoring as ts
+    (tmp_path / "a.md").write_text("a")
+    (tmp_path / "b.md").write_text("b")
+    real = ts.os.path.getmtime
+
+    def flaky(path):
+        if str(path).endswith("a.md"):
+            raise OSError("unreadable")
+        return real(path)
+
+    monkeypatch.setattr(ts.os.path, "getmtime", flaky)
+    results = [{"relative_path": "a.md", "similarity_score": 0.5},
+               {"relative_path": "b.md", "similarity_score": 0.4}]
+    out = ts.TimeAwareScorer().apply_boost(results, tmp_path)
+    by_path = {r["relative_path"]: r for r in out}
+    assert "time_boost" not in by_path["a.md"]
+    assert by_path["b.md"]["time_boost"] > 0

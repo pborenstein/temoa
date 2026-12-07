@@ -113,7 +113,7 @@ class TimeAwareScorer:
                 boosted_count += 1
 
             except Exception as e:
-                logger.warning(f"Failed to apply time boost to {file_path}: {e}")
+                logger.warning(f"Failed to apply time boost to {file_path_resolved}: {e}")
                 continue
 
         if boosted_count > 0:
