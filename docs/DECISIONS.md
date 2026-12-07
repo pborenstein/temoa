@@ -1092,3 +1092,29 @@ Strip temoa to a pure search engine:
 - The incremental merge builds a float32 array from mixed rows; the save casts it back
 
 **See Also**: DEC-125, Entry 140
+
+## DEC-127: Compact --json With the Matched Excerpt (2026-12-07)
+
+**Status**: Accepted (Philip's go-ahead on the session plan, 2026-12-07). Live since 2026-12-07 (69e3b51)
+
+**Context**:
+- Review Priority 3 item 12: "a compact `--json` payload with the matched excerpt"
+- The only consumer of `temoa search --json` is agents through the `temoa-search` skill; eval, judge-batch and the review sheet call `run_search()` in-process; the HTTP API is separate
+- A 10-result response was 19-22 KB, mostly full frontmatter and raw scores, and had no text from the part of the note that matched
+
+**Decision**:
+- `run_search()` adds `excerpt`, `section` and `line` to every returned result (`excerpts.py`), from the matched heading chunk or, without one, the whole body
+- `--json` prints a compact payload: top level `query`, `total`, `search_mode`, `expanded_query`, `served_by`, `log_id`, `judge`; per result `path`, `title`, `type`, `description`, `excerpt`, `section`, `line`, `tags`, `created`, `score`
+- `--json --full` prints the full response; the HTTP API is unchanged apart from the three new fields
+
+**Alternatives**:
+- A `--compact` flag with full output as default: agents follow the skill, so the default is what they get; the full form is the rare need
+- Excerpt by sentence embedding against the query: more accurate on meaning-only matches, but a model call per result; query-word overlap within the already-matched chunk is enough and costs 0.5 ms
+- An MCP server (the item's other half): left until something needs it; the CLI works for every current caller
+
+**Consequences**:
+- `relative_path` is `path` in compact output; anything parsing `--json` for other fields needs `--full`
+- An agent can open a note at the excerpt's `line` instead of reading it whole
+- Excerpts for meaning-only matches fall back to the chunk's first substantial paragraph, which may not be the most relevant one
+
+**See Also**: DEC-121, Entry 141

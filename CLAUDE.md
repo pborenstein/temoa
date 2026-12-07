@@ -67,6 +67,7 @@ temoa/
 │   ├── server_filters.py # Filter functions (type, tag, property, path, file)
 │   ├── synthesis.py      # SynthesisClient: engine, reader, store; retrieval and indexing
 │   ├── snippets.py       # Body-start descriptions for notes without one
+│   ├── excerpts.py       # Matched passage per result: excerpt, section, line
 │   ├── engine/           # Embedding engine, model registry, vault reader, store, chunking
 │   ├── bm25_index.py     # BM25 keyword index (SQLite FTS5)
 │   ├── reranker.py       # Cross-encoder re-ranking
@@ -107,7 +108,7 @@ See `docs/IMPLEMENTATION.md` and `docs/CONTEXT.md` for current status.
 
 ### Test Baseline
 
-Run `uv run pytest`. Current: 380 passed, 0 failed, 0 skipped.
+Run `uv run pytest`. Current: 393 passed, 0 failed, 0 skipped.
 
 ---
 

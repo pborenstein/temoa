@@ -875,3 +875,21 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-126
 
 **Files**: `engine/store.py`, `engine/engine.py`, `reranker.py` (comment), `tests/test_reindex.py`
+
+## Entry 141: Matched Excerpt and Compact --json for Agents (2026-12-07)
+
+**What**: Review Priority 3 item 12, first half. Every result carries `excerpt`, `section` and `line`; `temoa search --json` prints a compact payload, `--json --full` the old one (DEC-127).
+
+**Why**: Agents are the users, and the `temoa-search` skill tells them to use `--json` and read descriptions before files. The description says what a note is about, not what it says about the query; the JSON was 19-22 KB per 10 results, most of it frontmatter (one note's `not_members` list alone was 12 links) and six scores.
+
+**How**:
+- `excerpts.py`: the region is the matched heading chunk (`chunk_start`/`chunk_end` index the raw body since DEC-121), widened to whole lines because sliding-window offsets inside long sections are approximate; a whole note or a keyword-only hit uses the body. The paragraph with the most distinct query words wins, then 80+ characters over shorter (bylines, dates), then most occurrences. HTML blocks and heading-only paragraphs are skipped. Trimmed to 300 characters around the first query word
+- Added in `search_core.finish()`, so the server and local paths match; 0.5 ms per result, about 6 ms per 10-result search (30 logged queries, 300 results, 5 without an excerpt)
+- Compact result: `path`, `title`, `type`, `description`, `excerpt`, `section`, `line`, `tags`, `created`, `score` (the score that set the order). Excerpt dropped when it repeats the description (gleanings). 7-8 KB against 19-22 KB for the same three searches
+- Text output gains a `Match (section, line N):` line
+- `temoa-search` skill (tlatecpana) updated: read `excerpt`, then `Read` at `line` instead of the whole note
+- Tests: `test_excerpts.py`; CLI tests use `--full` where they check search fields, two new for compact and full. 393 passed
+
+**Decisions**: DEC-127
+
+**Files**: `excerpts.py`, `search_core.py`, `cli.py`, `tests/test_excerpts.py`, `tests/test_cli.py`, `docs/CLI.md`

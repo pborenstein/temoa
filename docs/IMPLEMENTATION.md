@@ -129,6 +129,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] `metadata.json` stores note fields once; 32 MB to 8.8 MB, server 1.80 to 1.70 GB — DEC-125, Entry 138
 - [x] Released v3.0.0 (major: one vault per server removed `temoa vaults`, `/vaults`, the `vault` parameter) — Entry 139
 - [x] embeddings.npy as float16: eval unchanged, 97 to 48 MB, similarity computed in float32 chunks — DEC-126, Entry 140
+- [x] Review Priority 3 item 12, agents: every result has the matched `excerpt`, `section` and `line`; `--json` compact by default (`--full` for all fields); MCP server left until needed — DEC-127, Entry 141
 - [x] `temoa index`, `temoa stats` and `/health` count notes as files, not index entries
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)

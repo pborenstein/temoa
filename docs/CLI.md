@@ -68,12 +68,13 @@ Daily notes are included unless excluded with `--exclude-type daily` or `--exclu
 
 | Option | Effect |
 |:-------|:-------|
-| `--json` | Print the full response as JSON (see below) |
+| `--json` | Print the results as compact JSON for agents (see below) |
+| `--full` | With `--json`: every field the server returns, including full frontmatter and each score |
 | `--local` | Search in this process; do not contact the server |
 | `--session ID` | Session id to record in the search log |
 | `--vault FOLDER` | Search another folder of notes, in-process |
 
-Text output starts with a header line that names the query, the mode and the search id, and a line with the `temoa judge` command for this search, then lists each result's title, vault-relative path, score, description and tags. The judge line is there because agents run `temoa search` directly, without the skill that asks for judgments:
+Text output starts with a header line that names the query, the mode and the search id, and a line with the `temoa judge` command for this search, then lists each result's title, vault-relative path, score, description, the matched passage (`Match (section, line N): ...`) and tags. The judge line is there because agents run `temoa search` directly, without the skill that asks for judgments:
 
 ```
 Search results for: torah lishmah (semantic) [search 635]
@@ -87,38 +88,60 @@ Once you know what helped, record it: temoa judge 635 --used PATH --irrelevant P
 
 ### JSON output
 
+`--json` prints what an agent acts on. Each result says where the note is, what it is, and which passage matched:
+
+```json
+{
+  "query": "what did Karpathy say about LLM wikis",
+  "total": 10,
+  "search_mode": "hybrid",
+  "served_by": "server",
+  "log_id": 1254,
+  "judge": "temoa judge 1254 --used PATH --irrelevant PATH --missed PATH",
+  "results": [
+    {
+      "path": "Reference/Why Your Second Brain is Dead Weight.md",
+      "title": "Why Your Second Brain is Dead Weight",
+      "type": "article",
+      "description": "Argues Karpathy's llm-wiki pattern and PKM tools broadly get the ratio wrong...",
+      "excerpt": "On April 2, 2026, Andrej Karpathy published a GitHub gist called llm-wiki...",
+      "section": "Your Notes Aren't the Bottleneck",
+      "line": 16,
+      "created": "2026-04-21",
+      "score": 2.794
+    }
+  ]
+}
+```
+
 | Field | Contents |
 |:------|:---------|
 | `query` | The query as given |
 | `expanded_query` | The expanded query, present only when `--expand` changed it |
-| `results` | Ranked results (fields below) |
 | `total` | Number of results returned |
 | `search_mode` | `semantic`, `hybrid`, `bm25`, or `semantic (hybrid fallback)` |
-| `model` | Embedding model of the vault |
-| `vault` | `name` and `path` of the vault searched |
-| `min_score` | Threshold this search used in semantic mode: 0.3, 0 for a filtered search, or the `--min-score` given |
-| `filtered_count` | Results removed `by_score`, `by_status`, `by_query_filter`, and `total_removed` |
 | `served_by` | `server` or `local` |
 | `log_id` | Row id in the search log; `temoa judge` takes it |
 | `judge` | The `temoa judge` command for this search, with PATH placeholders |
 
-Each result carries:
+Each result carries these fields; a field with no value is left out:
 
 | Field | Contents |
 |:------|:---------|
-| `relative_path` | Path from the vault root; use it to read the note |
+| `path` | Path from the vault root; use it to read the note |
 | `title` | Frontmatter `title`, or the file name |
-| `description` | Frontmatter `description`; without one, the start of the note (about 150 characters), or for a keyword-only hit a snippet around the match |
+| `type` | Frontmatter `type` |
+| `description` | Frontmatter `description`; without one, the start of the note (about 150 characters) |
+| `excerpt` | The passage that matched, up to 300 characters: the paragraph of the matched chunk (or, for a short note or a keyword hit, of the whole note) holding the most query words. Left out when it repeats the description |
+| `section` | Headings above the excerpt, joined with ` > ` |
+| `line` | Line in the file where the excerpt's paragraph starts; `Read` with this offset to see the context |
 | `tags` | Frontmatter tags |
-| `frontmatter` | The note's full frontmatter |
-| `similarity_score` | Cosine similarity of query and note (semantic, hybrid) |
-| `bm25_score` | Keyword score (hybrid, BM25) |
-| `rrf_score` | Fused rank score (hybrid) |
-| `cross_encoder_score` | Reranker score plus time boost; sets the order when reranking. Raw score in `original_cross_encoder_score` |
-| `time_boost` | Recency boost applied |
-| `obsidian_uri` | `obsidian://` link that opens the note |
+| `created` | Frontmatter `created` (date only) |
+| `score` | The score that set the order: cross-encoder plus recency when reranking, else fused rank (hybrid), similarity, or BM25. Compare within one search only |
 
-The description usually answers whether a note is relevant without reading the file.
+The description says what a note is about; the excerpt shows what it says about the query. Together they usually answer whether a note is relevant, and often the question itself, without reading the file.
+
+`--json --full` prints the whole response instead, with `relative_path` for `path`, the full `frontmatter`, `similarity_score`, `bm25_score`, `rrf_score`, `cross_encoder_score` (and the raw `original_cross_encoder_score`), `time_boost`, `obsidian_uri`, chunk fields, and at the top level `model`, `vault`, `min_score` and `filtered_count`. The HTTP API returns this full form.
 
 ### Server or local
 

@@ -48,6 +48,7 @@ The side that ran the search writes one row to the search log and returns its id
 | `server_filters.py` | Type, tag, property, path and file filters; the pre-retrieval file filter |
 | `synthesis.py` | `SynthesisClient`: owns one vault's embedding engine, reader, store and BM25 index; semantic, BM25 and hybrid retrieval; full and incremental indexing |
 | `snippets.py` | Descriptions for notes without a frontmatter one: the start of the body |
+| `excerpts.py` | The passage of each returned note that matched: excerpt, heading path, line |
 | `bm25_index.py` | BM25 keyword index on SQLite FTS5 (`keyword_index.db`), read from disk per search (DEC-124); reciprocal rank fusion |
 | `reranker.py` | Cross-encoder (`ms-marco-MiniLM-L-6-v2`) |
 | `query_expansion.py` | TF-IDF expansion for queries under three words |
