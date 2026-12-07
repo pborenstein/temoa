@@ -817,3 +817,19 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-125 (Proposed)
 
 **Files**: `scripts/experiments/metadata/`, `scripts/README.md`
+
+## Entry 138: metadata.json Stores Note Fields Once (2026-12-07)
+
+**What**: DEC-125 implemented. `EmbeddingStore` writes each note's fields once and rebuilds the same entry dicts on load.
+
+**Why**: Philip accepted DEC-125: about 100 MB less memory, with the change confined to the store.
+
+**How**:
+- `pack_metadata` / `unpack_metadata` / `read_metadata` in `engine/store.py`; old list-format files still load (03066f4)
+- Tests read the file through `read_metadata`; new tests for round trip, shared objects and the old format
+- Live file converted once by loading and saving through the store, after a backup; entries and file tracking compared before and after. 32 MB to 8.8 MB
+- Server footprint 1.80 to 1.70 GB. Since this morning: 2.12 GB (rank_bm25, old metadata) to 1.70 GB
+
+**Decisions**: DEC-125
+
+**Files**: `engine/store.py`, `tests/test_metadata_format.py`, `tests/test_reindex.py`

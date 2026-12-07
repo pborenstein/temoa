@@ -1035,7 +1035,7 @@ Strip temoa to a pure search engine:
 
 ## DEC-125: Store Note Fields Once in metadata.json (2026-12-07)
 
-**Status**: Proposed (Claude, 2026-12-07). Measured, not implemented; Philip to decide
+**Status**: Accepted (Philip, 2026-12-07). Live since 2026-12-07 12:20 (03066f4)
 
 **Context**:
 - After DEC-124 the server's footprint is 1.8 GB. The vector index's metadata was the next item named for measurement
@@ -1059,6 +1059,10 @@ Strip temoa to a pure search engine:
 - SQLite: saves 41 MB more, but every metadata consumer changes (semantic retrieval, prefilter, hybrid backfill, reindex merge, stats); not worth it at this size
 - Keep today's file
 
-**Consequences** (if accepted): callers already must not modify what `load_embeddings` returns; with shared note fields a change to one entry's frontmatter would show in its note's other entries. Nothing writes into `frontmatter` today.
+**Consequences**:
+- Format: `{"format": 2, "notes": [...], "entries": [[note number, chunk fields], ...]}`; chunk fields keep their names, so the file is 8.8 MB, not the experiment's 6 MB
+- Server footprint 1.80 GB to 1.70 GB. The live file was converted once through `EmbeddingStore.save_embeddings` (same entries and file tracking checked); old list-format files still load
+- Callers already must not modify what `load_embeddings` returns; with shared note fields a change to one entry's frontmatter would show in its note's other entries. Nothing writes into `frontmatter`
+- Eval unchanged (hybrid recall@10 0.680, right first 47 of 54)
 
-**See Also**: DEC-124, Entry 137
+**See Also**: DEC-124, Entry 137, Entry 138

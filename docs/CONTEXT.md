@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-12-07
-last_commit: 36da5f3
+last_commit: 03066f4
 branch: main
 ---
 
@@ -11,13 +11,14 @@ branch: main
 ## Current Focus
 
 Review Priority 3 items 10 and 11 (structure) are done: heading chunks live (DEC-121), all-mpnet-base-v2 kept (DEC-122),
-logs and working files out of the index (DEC-123), one index layer (Entry 134), keyword search on SQLite FTS5 (DEC-124).
+logs and working files out of the index (DEC-123), one index layer (Entry 134), keyword search on SQLite FTS5 (DEC-124), per-note metadata.json (DEC-125).
+Server footprint 2.12 GB this morning, 1.70 GB now.
 
 ## Active Tasks
 
 - [x] Item 11 structure: `SynthesisClient` owns engine/reader/store, dead code and 4 unused deps gone, time-boost NameError fixed (Entry 134)
 - [x] Keyword search on FTS5, live (DEC-124, Entry 136)
-- [ ] Philip to decide DEC-125: per-note `metadata.json` (142 to 44 MB; SQLite would be 3 MB but touches every consumer)
+- [x] Per-note `metadata.json`, live (DEC-125, Entry 138)
 - [ ] Cross-encoder back on MPS now that batches pad to 64 tokens (Entry 129 growth likely the same cause)
 
 ## Blockers
@@ -35,4 +36,4 @@ None.
 
 ## Next Session
 
-If DEC-125 is accepted, change `EmbeddingStore`'s file format. Otherwise the cross-encoder on MPS. The server's footprint is 1.8 GB.
+The cross-encoder on MPS, or the rest of the footprint: embeddings.npy is 100 MB of float32 (float16 would halve it; needs an eval).

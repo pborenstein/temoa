@@ -126,7 +126,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] SQLite FTS5 measured: ranking within noise of rank_bm25, 423 MB less memory, incremental updates — DEC-124 (Proposed), Entry 135
 - [x] FTS5 replaces rank_bm25 in `BM25Index`; incremental keyword updates; server footprint 2.12 to 1.80 GB — DEC-124, Entry 136
 - [x] `metadata.json` measured: 142 MB; per-note file 44 MB, SQLite 3 MB — DEC-125 (Proposed), Entry 137
-- [ ] If DEC-125 is accepted: `EmbeddingStore` writes note fields once (reads the old format too)
+- [x] `metadata.json` stores note fields once; 32 MB to 8.8 MB, server 1.80 to 1.70 GB — DEC-125, Entry 138
 - [x] `temoa index`, `temoa stats` and `/health` count notes as files, not index entries
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)
