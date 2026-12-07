@@ -42,7 +42,9 @@ class EmbeddingPipeline:
         from ..storage import model_storage_dir
         actual_storage_dir = model_storage_dir(self.base_storage_dir, model_name)
         
-        self.engine = EmbeddingEngine(model_name)
+        spec = ModelRegistry.get_model(model_name)
+        self.engine = EmbeddingEngine(model_name, query_prompt=spec.query_prompt,
+                                      document_prompt=spec.document_prompt)
         self.reader = VaultReader(vault_root)
         self.store = EmbeddingStore(actual_storage_dir, vault_path=vault_root)
         

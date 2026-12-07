@@ -15,13 +15,18 @@ logger = logging.getLogger(__name__)
 class EmbeddingEngine:
     """Core engine for generating semantic embeddings of vault content."""
     
-    def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
+    def __init__(self, model_name: str = "all-MiniLM-L6-v2",
+                 query_prompt: str = "", document_prompt: str = ""):
         """Initialize with a sentence transformer model.
-        
+
         Args:
             model_name: HuggingFace model name. Default is lightweight and fast.
+            query_prompt: Prefix for search queries (embed_text)
+            document_prompt: Prefix for indexed text (embed_texts)
         """
         self.model_name = model_name
+        self.query_prompt = query_prompt
+        self.document_prompt = document_prompt
         self._model = None
         self._load_lock = threading.Lock()
         logger.info(f"EmbeddingEngine initialized with model: {model_name}")
@@ -48,11 +53,11 @@ class EmbeddingEngine:
         return self._model
     
     def embed_text(self, text: str) -> np.ndarray:
-        """Generate embedding for a single text."""
-        return self.model.encode([text])[0]
+        """Embedding for a search query, with the model's query prompt."""
+        return self.model.encode([text], prompt=self.query_prompt or None)[0]
     
     def embed_texts(self, texts: List[str], show_progress: bool = True) -> np.ndarray:
-        """Generate embeddings for multiple texts.
+        """Embeddings for indexed text, with the model's document prompt.
         
         Args:
             texts: List of text strings to embed
@@ -63,10 +68,8 @@ class EmbeddingEngine:
         """
         logger.info(f"Generating embeddings for {len(texts)} texts")
         
-        if show_progress:
-            return self.model.encode(texts, show_progress_bar=True)
-        else:
-            return self.model.encode(texts)
+        return self.model.encode(texts, show_progress_bar=show_progress,
+                                 prompt=self.document_prompt or None)
     
     def similarity(self, embedding1: np.ndarray, embedding2: np.ndarray) -> float:
         """Calculate cosine similarity between two embeddings."""

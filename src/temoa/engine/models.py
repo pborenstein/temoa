@@ -18,6 +18,10 @@ class ModelSpec:
     speed: str  # "fast", "medium", "slow"
     quality: str  # "good", "better", "best"
     max_sequence_length: int = 512
+    # Text put before a search query / a note before embedding, for models
+    # trained with instructions (bge, arctic). Empty for the all-* models.
+    query_prompt: str = ""
+    document_prompt: str = ""
 
 
 class ModelRegistry:
@@ -72,7 +76,36 @@ class ModelRegistry:
             speed="medium",
             quality="better",
             max_sequence_length=512
-        )
+        ),
+        "BAAI/bge-base-en-v1.5": ModelSpec(
+            name="BAAI/bge-base-en-v1.5",
+            dimensions=768,
+            description="BGE v1.5 base, retrieval-trained, query instruction",
+            use_case="Retrieval; candidate replacement for all-mpnet-base-v2",
+            speed="medium",
+            quality="better",
+            max_sequence_length=512,
+            query_prompt="Represent this sentence for searching relevant passages: ",
+        ),
+        "Snowflake/snowflake-arctic-embed-m-v1.5": ModelSpec(
+            name="Snowflake/snowflake-arctic-embed-m-v1.5",
+            dimensions=768,
+            description="Arctic Embed M v1.5, retrieval-trained, query instruction",
+            use_case="Retrieval; candidate replacement for all-mpnet-base-v2",
+            speed="medium",
+            quality="better",
+            max_sequence_length=512,
+            query_prompt="Represent this sentence for searching relevant passages: ",
+        ),
+        "ibm-granite/granite-embedding-english-r2": ModelSpec(
+            name="ibm-granite/granite-embedding-english-r2",
+            dimensions=768,
+            description="Granite Embedding R2 (ModernBERT), retrieval-trained, no prompts",
+            use_case="Retrieval; candidate replacement for all-mpnet-base-v2",
+            speed="medium",
+            quality="better",
+            max_sequence_length=8192,
+        ),
     }
     
     @classmethod
