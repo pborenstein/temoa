@@ -29,6 +29,9 @@ cross-encoder rerank: scores and reorders every candidate
 time boost: nudges the score that sets the order, re-sorts
   │
   ▼
+blend (hybrid): reorders the top `limit` by cross-encoder score and fused rank
+  │
+  ▼
 limit
 ```
 
@@ -67,6 +70,8 @@ A note found by both lists outranks a note found by one. One adjustment then pro
 | Case | Adjustment to `rrf_score` |
 |:-----|:--------------------------|
 | A top-10 BM25 result missing from the semantic list | Set to 0 to 0.95 × the highest RRF score, scaled by its BM25 score |
+
+The pool is cut to size by `rrf_score`, except that semantic retrieval's top 15 notes (`search.hybrid_semantic_floor`; 0 turns it off) always keep a place. Without the reserve, keyword hits pushed out of the pool 22 of the 47 relevant notes semantic search had in its top 10, 16 of which the cross-encoder would have put in hybrid's top 10 (Entry 143). A larger pool doesn't do the same job: at 45 or 60 candidates recall@10 stayed flat or fell while search time doubled.
 
 If hybrid retrieval raises an error, the search falls back to semantic and reports `search_mode: "semantic (hybrid fallback)"`.
 
@@ -146,6 +151,14 @@ The cross-encoder score is added to, not multiplied, because it is a signed logi
 ### Final order
 
 The final order is the boosted score above: cross-encoder score plus recency when reranking (the default), boosted RRF or similarity otherwise. Recency moves a note past another only when their scores are within 0.2, so it breaks near-ties without overriding the cross-encoder. Because the limit is applied after time boost, a recent note just outside the top `limit` can move into it.
+
+In hybrid search one more step follows. The cross-encoder (plus recency) decides which notes make the top `limit`; within them the order is
+
+```
+blend_score = 0.25 × rrf_score / max rrf_score + 0.75 × sigmoid(cross_encoder_score)
+```
+
+The weight is `search.rank_blend` (0 turns it off). The cross-encoder alone sometimes put a list that quotes the query first, such as a resonance file or a zeitgeist summary; fused rank brings the note the searcher meant back up. On the 73 judged searches a relevant note came first in 66 instead of 61 (7 better, 3 worse), MRR 0.913 to 0.947, recall@10 unchanged. Blending the whole pool instead raised MRR as much but cost recall (0.734 to 0.698): fused rank is a good tiebreaker at the top and a poor judge of the rest. Semantic search has no fused rank and keeps the cross-encoder order.
 
 Until 2026-11-28, time boost re-sorted reranked results by boosted similarity, so the cross-encoder chose which notes were returned but not their order.
 

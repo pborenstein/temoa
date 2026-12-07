@@ -133,7 +133,7 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Judged set grown to 73 searches (20 graded blind by Claude, 282 notes); hybrid recall@10 0.729, right first 61 of 73 — Entry 142
 - [x] `temoa index`, `temoa stats` and `/health` count notes as files, not index entries
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
-- [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)
+- [x] Hybrid burying semantic results: the pool cut did it, not the rerank. Semantic top 15 reserved in hybrid's pool; fused rank blended into the top order (whole-list positional blend cost recall). Hybrid recall@10 0.739, MRR 0.947, right first 66 of 73 — DEC-128, Entry 143
 - [ ] Zeitgeist snapshot chunking (see ZEITGEIST-INTEGRATION.md)
 - [ ] Config-driven pipeline profiles (`search.profiles` in config.json, `profile` query param)
 - [x] Fix vault logging inconsistency: both log the vault name

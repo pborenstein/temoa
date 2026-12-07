@@ -60,6 +60,8 @@ Temoa reads the first config it finds: `$TEMOA_CONFIG_PATH`, `~/.config/temoa/co
 | `index.enable_chunking` | `false` | Chunk long notes in `temoa index`, `temoa reindex` and `POST /reindex`; flags override |
 | `index.chunk_strategy` | `window` | `headings` cuts long notes at headings and labels later chunks with title and heading (DEC-121); changing it needs a full `temoa index` |
 | `index.exclude` | `[]` | Vault-relative globs left out of the index, on top of dot folders, `Utilities/` and `node_modules/`. `*` stays within a folder, `**` spans folders: `["log/**", "clauding/*.md"]`. `temoa reindex` drops newly excluded notes (DEC-123) |
+| `search.hybrid_semantic_floor` | 15 | Semantic retrieval's top notes that always stay in hybrid's candidate pool; 0 lets fused rank alone decide |
+| `search.rank_blend` | 0.25 | Weight of fused rank when ordering hybrid's top results after reranking; 0 keeps the cross-encoder order |
 | `search.candidate_pool` | 0 | Minimum candidates retrieved for filtering and reranking; the pool is the larger of this and 3 × `--limit` |
 | `search.time_decay` | `{enabled: true, half_life_days: 90, max_boost: 0.2}` | Recency boost |
 | `rate_limits.search_per_hour` | 1000 | Per client address |

@@ -1118,3 +1118,28 @@ Strip temoa to a pure search engine:
 - Excerpts for meaning-only matches fall back to the chunk's first substantial paragraph, which may not be the most relevant one
 
 **See Also**: DEC-121, Entry 141
+
+## DEC-128: Semantic Reserve in Hybrid's Pool; Fused Rank Blended Into the Top Order (2026-12-07)
+
+**Status**: Accepted (Philip's go-ahead, 2026-12-07). Live since 2026-12-07 (42e7d14)
+
+**Context**:
+- The backlog item from `docs/archive/qmd-pipeline-improvements.md`: hybrid buries good semantic results; proposed fix, position-aware blending of RRF and reranker scores over the whole list
+- Entry 143 found two separate losses: the pool cut by fused rank (22 relevant notes, 16 the cross-encoder would have put in the top 10) and the rerank itself (25)
+
+**Decision**:
+- `hybrid_search` keeps semantic retrieval's top `search.hybrid_semantic_floor` notes (default 15) in the pool it returns; the rest fill by fused rank
+- A `BlendStage` after time boost reorders hybrid's top `limit` by `w × rrf / max_rrf + (1 − w) × sigmoid(cross_encoder_score)`, `w` = `search.rank_blend` (default 0.25). It changes the order of the top results, not which notes they are
+- Compact `--json` reports `blend_score` as `score` when it is set
+
+**Alternatives**:
+- Larger pool (45, 60): no recall gain, search time ×1.4 to ×2
+- The qmd plan's positional blend over the whole list: recall@10 0.681 in the simulation
+- Blend over the whole pool: same MRR gain, recall 0.734 to 0.698
+
+**Consequences**:
+- Hybrid on 73 judged searches: recall@10 0.729 to 0.739, MRR 0.913 to 0.947, right first 61 to 66, same speed
+- The reserve and the weight were chosen on the same 73 searches they are measured on; small sets overfit, so the next batch of judgments should confirm them
+- `score` in hybrid output is now on a 0 to 1 scale
+
+**See Also**: DEC-127, Entry 142, Entry 143

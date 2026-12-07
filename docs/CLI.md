@@ -137,11 +137,11 @@ Each result carries these fields; a field with no value is left out:
 | `line` | Line in the file where the excerpt's paragraph starts; `Read` with this offset to see the context |
 | `tags` | Frontmatter tags |
 | `created` | Frontmatter `created` (date only) |
-| `score` | The score that set the order: cross-encoder plus recency when reranking, else fused rank (hybrid), similarity, or BM25. Compare within one search only |
+| `score` | The score that set the order: in hybrid with reranking the blend of cross-encoder and fused rank (0 to 1), else cross-encoder plus recency, fused rank, similarity, or BM25. Compare within one search only |
 
 The description says what a note is about; the excerpt shows what it says about the query. Together they usually answer whether a note is relevant, and often the question itself, without reading the file.
 
-`--json --full` prints the whole response instead, with `relative_path` for `path`, the full `frontmatter`, `similarity_score`, `bm25_score`, `rrf_score`, `cross_encoder_score` (and the raw `original_cross_encoder_score`), `time_boost`, `obsidian_uri`, chunk fields, and at the top level `model`, `vault`, `min_score` and `filtered_count`. The HTTP API returns this full form.
+`--json --full` prints the whole response instead, with `relative_path` for `path`, the full `frontmatter`, `similarity_score`, `bm25_score`, `rrf_score`, `cross_encoder_score` (and the raw `original_cross_encoder_score`), `blend_score`, `time_boost`, `obsidian_uri`, chunk fields, and at the top level `model`, `vault`, `min_score` and `filtered_count`. The HTTP API returns this full form.
 
 ### Server or local
 

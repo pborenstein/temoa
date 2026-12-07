@@ -18,7 +18,8 @@ Review Priority 3 is done: items 10 and 11 (DEC-121 to DEC-126, footprint 2.12 t
 - [x] embeddings.npy as float16 (DEC-126, Entry 140)
 - [x] Matched excerpt, section, line per result; compact `--json`, `--full` for everything (DEC-127, Entry 141)
 - [x] Judged set 54 to 73 searches (Entry 142)
-- [ ] Use the larger set: does hybrid still bury good semantic results (position-aware blending), and is a score floor worth having?
+- [x] Hybrid burying semantic results: pool reserve and top-order blend (DEC-128, Entry 143)
+- [ ] Confirm DEC-128's reserve (15) and weight (0.25) on the next batch of judgments; they were tuned on the set they were measured on
 
 ## Blockers
 
@@ -26,7 +27,8 @@ None.
 
 ## Context
 
-- Eval on 73 judged searches (74 with one that has no relevant note), hybrid / semantic: recall@10 0.729 / 0.662, MRR 0.913 / 0.920, floods 1 / 3, hybrid right first 61 of 73. Compare only with numbers since Entry 142
+- Eval on 73 judged searches (74 with one that has no relevant note), hybrid / semantic: recall@10 0.739 / 0.662, MRR 0.947 / 0.920, hybrid right first 66 of 73. Compare only with numbers since Entry 143
+- Testing ranking ideas cheaply: capture each judged search's pool with fused rank and cross-encoder scores once, then re-rank offline (Entry 143); confirm the winner with `temoa eval`. Settings: test config via `TEMOA_CONFIG_PATH`
 - Growing the set: `scripts/judge_batch.py prepare --searches 20`, grade `batch-NN.txt` into `verdicts.txt` (`<id> R|N reason`), `record`. 244 unjudged real searches remained before Entry 142
 - Comparing indexes: test index via `TEMOA_CONFIG_PATH` (own `index_path`) and `TEMOA_SEARCH_LOG` at the live log; `scripts/pool_indexes.py run` per index, then `batch`; grade blind; `judge_batch.py record`. mpnet build: 36-37 min
 - Installing a test index: copy `embeddings.npy`, `metadata.json`, `index.json` into `.temoa/all-mpnet-base-v2/` after the `:45` cron, then `temoa reindex`
@@ -37,4 +39,4 @@ None.
 
 ## Next Session
 
-Use the 73-search set on the backlog in IMPLEMENTATION.md: check with `temoa eval --detail` whether hybrid still buries good semantic results before building position-aware blending. Watch whether agents use the `excerpt` and `line` fields (search log callers, transcripts). The MCP server (item 12's second half) waits until something needs it.
+Grow the judged set again (`judge_batch.py prepare --searches 20`) and check that DEC-128's settings hold on searches they weren't tuned on. Then the remaining backlog: cross-encoder score calibration (is a score floor useful?) and pipeline profiles. Watch whether agents use `excerpt` and `line`.

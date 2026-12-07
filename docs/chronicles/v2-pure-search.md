@@ -908,3 +908,22 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none
 
 **Files**: none in the repo (judgments are in the search log)
+
+## Entry 143: Hybrid Buried Semantic Finds at the Pool, Not the Rerank (2026-12-07)
+
+**What**: The backlog's "hybrid buries good semantic results", checked on the 73-search set. Hybrid now keeps semantic's top 15 notes in its candidate pool and blends fused rank into the order of its top results (DEC-128).
+
+**Why**: CONTEXT after Entry 142: check whether the problem still exists before building position-aware blending.
+
+**How**:
+- Per relevant note, semantic against hybrid: hybrid found 68 that semantic missed and dropped 47 that semantic had in its top 10; where both found a note, hybrid ranked it 3+ lower 23 times and never 3+ higher
+- Each dropped note traced through the pipeline: 22 never reached hybrid's pool of 30 (fused rank cut them), 25 were in it and lost the rerank. 16 of the 22 scored above hybrid's 10th result on the cross-encoder: lost only to the pool cut
+- Bigger pools: 45 gave recall@10 0.730, 60 gave 0.721, search time 1.0 and 1.4 s. No
+- Semantic reserve in the pool (`keep_semantic_floor`): 10, 15, 20 gave 0.734, 0.739, 0.726. 15: +7 relevant notes into the top 10, -3; right first 61 to 62
+- Blending simulated offline on captured pools (fused rank, cross-encoder score, judgments): a full blend at 0.25 put a relevant note first in 67 of 73 (62 without) but cost recall (0.734 to 0.698); min-max scaling of the cross-encoder changed nothing; reordering only within the top 10 kept recall and gave 66. The 5 fixed searches had a resonance or zeitgeist list, or a near-duplicate, first; 1 got worse (rejection sensitive dysphoria: a session history beat the memo)
+- Live pipeline with recency on: hybrid recall@10 0.739, MRR 0.947, right first 66 of 73 (was 0.729, 0.913, 61). Semantic unchanged. Search time unchanged (0.70 s)
+- The archived qmd plan's positional weights (75/60/40 by fused position, whole list) scored 0.681 recall in the simulation
+
+**Decisions**: DEC-128
+
+**Files**: `synthesis.py`, `pipeline.py`, `search_core.py`, `cli.py`, `tests/test_pipeline.py`, `tests/test_search_core.py`, `docs/SEARCH-MECHANISMS.md`, `docs/DEPLOYMENT.md`, `docs/CLI.md`
