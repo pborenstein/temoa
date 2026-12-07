@@ -883,3 +883,30 @@ Strip temoa to a pure search engine:
 - 357 tests
 
 **See Also**: DEC-116, DEC-118
+
+## DEC-120: Keep ms-marco-MiniLM-L-6-v2; Every Reranker Scores in Logits (2026-12-06)
+
+**Status**: Accepted
+
+**Context**:
+- Review Priority 3 item 10 asked for a configurable cross-encoder and newer rerankers measured against the judged set
+- `search.rerank_model` and `temoa eval --rerank-model` (9153db4) made the comparison one command
+- bge and mxbai apply a sigmoid by default (scores 0-1); ms-marco outputs logits (about -11 to +10). The time boost adds up to 0.2 to the score, which is small on logits and large on 0-1
+
+**Decision**:
+1. `CrossEncoderReranker` loads every model with an identity activation, so all rerankers score in logits and the time boost keeps its meaning. No change for ms-marco
+2. Keep `cross-encoder/ms-marco-MiniLM-L-6-v2` as the default
+
+**Alternatives** (hybrid, 54 judged searches, philip + claude; right note first / recall@10 / floods / median search):
+- ms-marco-MiniLM-L-6-v2 (current): 42 of 53 / 0.815 / 0 / 0.71 s
+- ms-marco-MiniLM-L-12-v2: 42 / 0.805 / 1 / 1.32 s
+- mxbai-rerank-xsmall-v1: 41 / 0.812 / 0 / 2.55 s (43 of 53 without time boost, against 41 for L-6)
+- bge-reranker-base: 37 / 0.761 / 0 / 2.98 s; 10 searches worse than L-6, 6 better
+
+**Consequences**:
+- No reranker beats the current one by more than noise, and all are 2-4x slower on CPU
+- The judged set leans toward L-6: judges mostly saw L-6's top 10, so notes only a new reranker surfaces are ungraded and count as not relevant. Small gains could hide; bge's drop is too large for that
+- Next in item 10: embedders and heading chunks, each on a test index
+
+**See Also**: DEC-107 (content reranking), Entry 129 (reranker on CPU)
+

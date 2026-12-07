@@ -684,3 +684,19 @@ make the history navigable and give users a way to run back to the UI version.
 
 **Files**: `reranker.py`, `search_core.py`, `server_filters.py`, `config.py`, `cli.py`, `time_scoring.py`, see commits
 
+## Entry 130: Reranker Comparison (2026-12-06)
+
+**What**: Review Priority 3 step 1-2: the cross-encoder became configurable, and three alternatives were measured against the current one. The current one stays.
+
+**Why**: Item 10 of the architecture review; the reranker sets the final order and can be swapped without a reindex.
+
+**How**:
+- `search.rerank_model`; `temoa eval --rerank-model NAME`, repeatable, one load per model; eval prints median search time (9153db4)
+- bge and mxbai return sigmoid scores by default; every reranker now returns logits so the time boost means the same for each
+- Hybrid, 54 judged searches, with and without time boost: L-12, mxbai-xsmall and bge-base all within noise of L-6 or worse, at 2-4x the time
+- `CLAUDE.md`: amoxtli runs all-mpnet-base-v2
+
+**Decisions**: DEC-120
+
+**Files**: `reranker.py`, `cli.py`, `evaluation.py`, `server.py`, `search_core.py`, see commits
+

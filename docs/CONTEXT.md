@@ -1,8 +1,8 @@
 ---
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
-updated: 2026-12-05
-last_commit: a75549c
+updated: 2026-12-06
+last_commit: 5772f71
 branch: main
 ---
 
@@ -10,17 +10,14 @@ branch: main
 
 ## Current Focus
 
-Session 2026-12-05 (Entry 129), committed on main, not pushed:
-
-- Reranker on CPU: on MPS the process grew ~0.3 GB per search (eval died at 20 GB, server 1.8 to 8.2 GB in 20 searches); on CPU flat at the same speed
-- DEC-117 hybrid is the default (Philip's call); `--hybrid/--semantic`
-- DEC-118 filtered searches skip the default `min_score`
-- DEC-119 status filter before retrieval (no rank changes on 54 searches)
-- Time boost follows symlinked notes (`L/character-based-ai-agent-systems.md` links into tequitl); it is not a garbled judged path
+Review Priority 3, models and chunking. Rerankers are done (DEC-120, Entry 130): the reranker is configurable and the current
+one, ms-marco-MiniLM-L-6-v2, stays; L-12, mxbai-xsmall and bge-base were no better and 2-4x slower. Main is 7+ commits ahead of origin, not pushed.
 
 ## Active Tasks
 
-- [ ] Review Priority 3+ (`ARCHITECTURAL-REVIEW-2026-12.md`): models and chunking, storage and structure
+- [ ] Chunks cut at headings, carrying the note title and heading (test index, eval)
+- [ ] Newer embedder vs all-mpnet-base-v2 (test index, eval; extensible `ModelRegistry`)
+- [ ] Storage and structure (review Priority 3 item 11)
 
 ## Blockers
 
@@ -28,13 +25,13 @@ None.
 
 ## Context
 
-- Eval on 54 judged searches: right note first in 42 of 53 in both modes; recall@10 hybrid 0.815, semantic 0.765; floods hybrid 0, semantic 4. One `--mode` per process; ±1 is noise
-- 1002 (`~/Obsidian/1002`, 1,004 books, 140k chunks, MiniLM) is the scale test bed: `temoa search --vault ~/Obsidian/1002` runs in-process
-- The `:45` cron reindexes amoxtli from the working tree: test before `:45`, don't restart during it. After any `.py` change: `launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`
-- `~/.local/bin/temoa` is an editable uv tool install of this repo
-- Probe searches: `TEMOA_CALLER=probe` keeps them out of judge-batch
-- Don't ask Philip to grade results; report in plain words, not MRR (memory: feedback-no-manual-grading)
+- Eval on 54 judged searches, hybrid: right note first 42 of 53, recall@10 0.815, 0 floods, 0.71 s median. ±1-2 searches is noise
+- The judged set leans toward the current pipeline: notes it never showed are ungraded. Weigh small gains for a new model with that in mind
+- Test index without touching the live one: `TEMOA_CONFIG_PATH` at a config with another `index_path`, `TEMOA_SEARCH_LOG` at the real log (docs/CLI.md)
+- The Bash tool runs zsh: a `$VAR` holding several options stays one argument. Script multi-option eval runs in bash with arrays
+- The `:45` cron reindexes amoxtli from the working tree: test before `:45`. After any `.py` change: `launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`
+- Probe searches: `TEMOA_CALLER=probe`. Don't ask Philip to grade results; report in plain words
 
 ## Next Session
 
-Review Priority 3 (`ARCHITECTURAL-REVIEW-2026-12.md`): models and chunking.
+Heading chunks on a test index, then eval against the live index.

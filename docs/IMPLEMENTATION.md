@@ -116,7 +116,10 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Filtered searches skip the default `min_score` (poems for "memories of childhood": 0 to 6) — DEC-118
 - [x] Cross-encoder on CPU: on MPS memory grew ~0.3 GB per search (eval out of memory at 20 GB); flat on CPU at the same speed — Entry 129
 - [x] Time boost follows symlinked notes — Entry 129
-- [ ] Review Priority 3+ (`ARCHITECTURAL-REVIEW-2026-12.md`): models and chunking, storage and structure
+- [x] Review Priority 3, rerankers: configurable cross-encoder, eval `--rerank-model`; L-12, mxbai, bge no better than L-6 and 2-4x slower — DEC-120, Entry 130
+- [ ] Review Priority 3, chunks cut at headings carrying title and heading (test index, eval)
+- [ ] Review Priority 3, newer embedder vs all-mpnet-base-v2 (test index, eval; extensible `ModelRegistry`)
+- [ ] Review Priority 3, storage and structure: merge `SynthesisClient` with `engine/pipeline.py`, dead code, SQLite FTS5 candidate
 - [x] `temoa index`, `temoa stats` and `/health` count notes as files, not index entries
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)
