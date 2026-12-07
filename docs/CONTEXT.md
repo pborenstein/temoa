@@ -27,7 +27,7 @@ None.
 ## Context
 
 - Eval on 54 judged searches, hybrid, live: right note first 47 of 54, recall@10 0.696, 0 floods. Recall fell from 0.812 because grading added 44 relevant notes; compare only within DEC-122
-- Pooled grading: test index, replay judged searches on each index, grade the ungraded top-10 notes blind (`judge_batch.py record` format). The pooling script was in the session scratchpad; it is short to rewrite (see Entry 132)
+- Pooled grading: test index, replay judged searches on each index, grade the ungraded top-10 notes blind (`judge_batch.py record` format). `scripts/pool_indexes.py run` per index, then `batch`
 - Test index: `TEMOA_CONFIG_PATH` at a config with its own `index_path` and `default_model`, `TEMOA_SEARCH_LOG` at the live log. Builds: mpnet 37 min, arctic 45, granite 92
 - MPS: each distinct tensor shape keeps driver memory; `empty_cache()` does not free it. Pad to fixed multiples
 - The `:45` cron reindexes amoxtli. After any `.py` change: `launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`

@@ -728,7 +728,7 @@ make the history navigable and give users a way to run back to the UI version.
 - Query and document prompts per model in `ModelRegistry` (c5ff992)
 - Three failed builds: out of MPS memory at batch 803 of 1042, then early. Slicing with `empty_cache` did not help (3af359c, then removed); a test showed driver memory growing per padded shape; padding to 64 fixed it (f4adc30)
 - Granite at 1024 tokens: 26 s per batch; capped at 512 (b5543cc), 92-minute build
-- `pool.py` (session scratchpad) replays the judged searches on each index and writes a `judge_batch.py` batch without saying which index returned a note. Claude graded 188 + 145 notes
+- `scripts/pool_indexes.py` replays the judged searches on each index and writes a `judge_batch.py` batch without saying which index returned a note. Claude graded 188 + 145 notes
 - After grading, hybrid recall@10: live 0.696, arctic 0.693, granite 0.686
 
 **Decisions**: DEC-122
