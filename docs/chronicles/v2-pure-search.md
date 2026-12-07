@@ -674,11 +674,11 @@ make the history navigable and give users a way to run back to the UI version.
 **Why**: The amoxtli session grew the judged set to 54 and found `eval --mode semantic` dying with "MPS backend out of memory". With 54 searches the default-mode question could be answered.
 
 **How**:
-- Measured MPS driver memory per search: `empty_cache` (the peer's proposal) saved only ~1 GB; with rerank off memory was flat, so the cross-encoder was the cause (new pad length per query, MPS keeps memory per shape). Server: 1.8 to 8.2 GB in 20 searches. Cross-encoder on CPU: flat, same speed (68663a4)
+- Measured MPS driver memory per search: `empty_cache` (the peer's proposal) saved only ~1 GB; with rerank off memory was flat, so the cross-encoder was the cause (new pad length per query, MPS keeps memory per shape). Server: 1.8 to 8.2 GB in 20 searches. Cross-encoder on CPU: flat, same speed (404aa97)
 - Philip chose hybrid on: right note first 42 of 53 in both modes, recall@10 0.815 vs 0.765, floods 0 vs 4 (DEC-117)
 - `min_score` resolved per search: 0.3, or 0 with a query filter (DEC-118)
-- `inactive`/`hidden` (51 of 8,501 notes) pre-filtered for every search; ranks identical, 0.671 vs 0.677 s (DEC-119) (a75549c)
-- The "path traversal" warning in eval was a symlink into tequitl, not a bad judged path; the vault check now reads the path text (de929db)
+- `inactive`/`hidden` (51 of 8,501 notes) pre-filtered for every search; ranks identical, 0.671 vs 0.677 s (DEC-119) (4b11ae1)
+- The "path traversal" warning in eval was a symlink into tequitl, not a bad judged path; the vault check now reads the path text (3a04f64)
 
 **Decisions**: DEC-117, DEC-118, DEC-119
 
@@ -691,7 +691,7 @@ make the history navigable and give users a way to run back to the UI version.
 **Why**: Item 10 of the architecture review; the reranker sets the final order and can be swapped without a reindex.
 
 **How**:
-- `search.rerank_model`; `temoa eval --rerank-model NAME`, repeatable, one load per model; eval prints median search time (9153db4)
+- `search.rerank_model`; `temoa eval --rerank-model NAME`, repeatable, one load per model; eval prints median search time (ab9d587)
 - bge and mxbai return sigmoid scores by default; every reranker now returns logits so the time boost means the same for each
 - Hybrid, 54 judged searches, with and without time boost: L-12, mxbai-xsmall and bge-base all within noise of L-6 or worse, at 2-4x the time
 - `CLAUDE.md`: amoxtli runs all-mpnet-base-v2
@@ -707,7 +707,7 @@ make the history navigable and give users a way to run back to the UI version.
 **Why**: Review Priority 3 item 10. The reranker comparison (Entry 130) showed the misses come from what the reranker reads, not which model reads it.
 
 **How**:
-- `index.chunk_strategy: headings`; raw-body offsets for the reranker; whole words at window edges (2770693)
+- `index.chunk_strategy: headings`; raw-body offsets for the reranker; whole words at window edges (858d9df)
 - Test index via `TEMOA_CONFIG_PATH` with its own `index_path`: 37-minute build, 33,322 entries
 - First eval at noise; the losers were ungraded new results. Pooled the top 10 of both indexes for the 54 judged searches, Claude graded the 246 ungraded notes blind to the index (52 relevant), recorded with `judge_batch.py record`
 - After grading: hybrid recall@10 0.765 to 0.812, floods 2 to 0; semantic right-first 45 to 47
@@ -725,9 +725,9 @@ make the history navigable and give users a way to run back to the UI version.
 **Why**: Review Priority 3 item 10, the last open part. Philip asked Claude to work through it alone, with a wrapup between steps.
 
 **How**:
-- Query and document prompts per model in `ModelRegistry` (c5ff992)
-- Three failed builds: out of MPS memory at batch 803 of 1042, then early. Slicing with `empty_cache` did not help (3af359c, then removed); a test showed driver memory growing per padded shape; padding to 64 fixed it (f4adc30)
-- Granite at 1024 tokens: 26 s per batch; capped at 512 (b5543cc), 92-minute build
+- Query and document prompts per model in `ModelRegistry` (3e53649)
+- Three failed builds: out of MPS memory at batch 803 of 1042, then early. Slicing with `empty_cache` did not help (fdaeabc, then removed); a test showed driver memory growing per padded shape; padding to 64 fixed it (83c9d59)
+- Granite at 1024 tokens: 26 s per batch; capped at 512 (01616a7), 92-minute build
 - `scripts/pool_indexes.py` replays the judged searches on each index and writes a `judge_batch.py` batch without saying which index returned a note. Claude graded 188 + 145 notes
 - After grading, hybrid recall@10: live 0.696, arctic 0.693, granite 0.686
 
@@ -742,10 +742,10 @@ make the history navigable and give users a way to run back to the UI version.
 **Why**: Granite (Entry 132) ranked empty files, mostly logs, into top 10s. Philip: log files have no value; history, memoranda, zeitgeist and resonance in `clauding/` do.
 
 **How**:
-- Skip list was hardcoded from Synthesis; `index.exclude` adds to it. `glob_match` because `Path.match` on 3.11 treats `**` like `*` (6bd8e58)
+- Skip list was hardcoded from Synthesis; `index.exclude` adds to it. `glob_match` because `Path.match` on 3.11 treats `**` like `*` (7934555)
 - Incremental reindex already treats a file the reader stops returning as deleted: 113 files dropped without a rebuild
 - `temoa eval` leaves out relevant judgments on excluded paths (8, mostly zeitgeist logs); hybrid recall@10 0.696 to 0.697
-- Title for body-less notes (419996f): test index, 11 probe searches and the eval identical to live; installed by copying the embeddings after the `:45` cron, then `temoa reindex`
+- Title for body-less notes (37dcdab): test index, 11 probe searches and the eval identical to live; installed by copying the embeddings after the `:45` cron, then `temoa reindex`
 
 **Decisions**: DEC-123
 
@@ -758,10 +758,10 @@ make the history navigable and give users a way to run back to the UI version.
 **Why**: Two layers did one job: `EmbeddingPipeline` only constructed three objects and held two methods, and every caller reached through `client.pipeline`. Philip asked for the merge and the dead code.
 
 **How**:
-- Merge (41d407d): snippet helpers to `snippets.py`; `process_vault` and `clean_stale_entries` went with the module (nothing called them)
-- Dead code (69f15b3), found with vulture and checked by hand: 273 lines, including an `IndexError` class that shadowed the builtin and the `set_score`/`score_view` envelope nothing wrote through
-- Bug (9e3e15a): the time-boost `except` logged an undefined name, so an unreadable note raised `NameError` and failed the search; regression test fails on the old code
-- `_entry_metadata` replaces two copies; pyyaml, beautifulsoup4, python-frontmatter, obsidiantools dropped; `install-tool.sh` rerun (f73fc29)
+- Merge (9d332bd): snippet helpers to `snippets.py`; `process_vault` and `clean_stale_entries` went with the module (nothing called them)
+- Dead code (e3bef29), found with vulture and checked by hand: 273 lines, including an `IndexError` class that shadowed the builtin and the `set_score`/`score_view` envelope nothing wrote through
+- Bug (ccc829c): the time-boost `except` logged an undefined name, so an unreadable note raised `NameError` and failed the search; regression test fails on the old code
+- `_entry_metadata` replaces two copies; pyyaml, beautifulsoup4, python-frontmatter, obsidiantools dropped; `install-tool.sh` rerun (8f24f62)
 - Eval identical before and after (hybrid recall@10 0.697); live search, stats and reindex checked. The class keeps its historical name
 - Not done: SQLite FTS5 (item 11, last part). Two 2025 BM25 files in `.temoa/all-mpnet-base-v2/` that nothing read were deleted (Philip)
 
@@ -825,7 +825,7 @@ make the history navigable and give users a way to run back to the UI version.
 **Why**: Philip accepted DEC-125: about 100 MB less memory, with the change confined to the store.
 
 **How**:
-- `pack_metadata` / `unpack_metadata` / `read_metadata` in `engine/store.py`; old list-format files still load (03066f4)
+- `pack_metadata` / `unpack_metadata` / `read_metadata` in `engine/store.py`; old list-format files still load (9874031)
 - Tests read the file through `read_metadata`; new tests for round trip, shared objects and the old format
 - Live file converted once by loading and saving through the store, after a backup; entries and file tracking compared before and after. 32 MB to 8.8 MB
 - Server footprint 1.80 to 1.70 GB. Since this morning: 2.12 GB (rank_bm25, old metadata) to 1.70 GB

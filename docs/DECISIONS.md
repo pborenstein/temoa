@@ -890,7 +890,7 @@ Strip temoa to a pure search engine:
 
 **Context**:
 - Review Priority 3 item 10 asked for a configurable cross-encoder and newer rerankers measured against the judged set
-- `search.rerank_model` and `temoa eval --rerank-model` (9153db4) made the comparison one command
+- `search.rerank_model` and `temoa eval --rerank-model` (ab9d587) made the comparison one command
 - bge and mxbai apply a sigmoid by default (scores 0-1); ms-marco outputs logits (about -11 to +10). The time boost adds up to 0.2 to the score, which is small on logits and large on 0-1
 
 **Decision**:
@@ -919,7 +919,7 @@ Strip temoa to a pure search engine:
 - Window chunks ignored structure: cleaning removed headings and line breaks before chunking, so a chunk could start mid-section with no sign of its note, and `chunk_start` pointed into cleaned text (review A3)
 
 **Decision**:
-1. `index.chunk_strategy: headings` (2770693): split the raw body at headings outside fenced code; merge small sections up to `chunk_size`; window long sections on word boundaries; the first chunk keeps the description, later chunks start `Title > Heading`; `chunk_start` is a raw-body offset
+1. `index.chunk_strategy: headings` (858d9df): split the raw body at headings outside fenced code; merge small sections up to `chunk_size`; window long sections on word boundaries; the first chunk keeps the description, later chunks start `Title > Heading`; `chunk_start` is a raw-body offset
 2. amoxtli uses it. The default stays `window`
 3. Installed by copying the test index's embedding files (built 2026-12-06 22:27) and running `temoa reindex` to catch up; the previous embeddings are in the session scratchpad, rollback is the config line plus `temoa index`
 
@@ -945,8 +945,8 @@ Strip temoa to a pure search engine:
 - Every attempt to build a test index ran out of MPS memory: driver memory grew 1.3 GiB per 256 texts of varied length and `torch.mps.empty_cache()` did not return it. Each distinct padded batch shape keeps its own memory
 
 **Decision**:
-1. `ModelSpec` gains `query_prompt`, `document_prompt` and `max_tokens`. `embed_text` (queries) and `embed_texts` (indexed text) pass the prompts to `encode` (c5ff992). Adding a model is one registry entry
-2. The tokenizer pads each batch to a multiple of 64 tokens (`_PadToMultiple`, f4adc30). Builds level off at 6.6 GiB and embeddings are unchanged (padding is masked; live model output differs by 1e-7)
+1. `ModelSpec` gains `query_prompt`, `document_prompt` and `max_tokens`. `embed_text` (queries) and `embed_texts` (indexed text) pass the prompts to `encode` (3e53649). Adding a model is one registry entry
+2. The tokenizer pads each batch to a multiple of 64 tokens (`_PadToMultiple`, 83c9d59). Builds level off at 6.6 GiB and embeddings are unchanged (padding is masked; live model output differs by 1e-7)
 3. amoxtli keeps all-mpnet-base-v2. Snowflake arctic-embed-m-v1.5, BAAI bge-base-en-v1.5 and IBM granite-embedding-english-r2 stay registered so they can be built again; granite reads at most 512 tokens
 
 **Alternatives** (54 judged searches, philip + claude, after two pooled gradings: 188 notes from arctic and live, 34 relevant; 145 more from granite, 10 relevant):
@@ -988,13 +988,13 @@ Strip temoa to a pure search engine:
 - Reindex: 113 files dropped; 8,407 files, 32,974 entries; no excluded or empty file left
 - 8 relevant judgments (mostly "zeitgeist", on zeitgeist logs in `log/archive/`) are now left out of the eval. Hybrid recall@10 0.696 to 0.697, right first 47 of 54, unchanged
 - Frontmatter-only notes with a description stay indexed (George Orwell, film stubs, AMOXTLI)
-- Follow-up (419996f): a note with no body embeds "title. description" (18 notes; in 9 the description lacks the title). Test index, then installed by copying its embeddings: 11 probe searches for those notes and the 54-search eval ranked identically, because the cross-encoder already reads the title. Kept because the embedded text now names the note. The previous embeddings are in the session scratchpad
+- Follow-up (37dcdab): a note with no body embeds "title. description" (18 notes; in 9 the description lacks the title). Test index, then installed by copying its embeddings: 11 probe searches for those notes and the 54-search eval ranked identically, because the cross-encoder already reads the title. Kept because the embedded text now names the note. The previous embeddings are in the session scratchpad
 
 **See Also**: DEC-121, DEC-122
 
 ## DEC-124: SQLite FTS5 for Keyword Search, for Memory Rather Than Quality (2026-12-07)
 
-**Status**: Accepted (Philip, 2026-12-07). Live since 2026-12-07 11:48 (0155ba4)
+**Status**: Accepted (Philip, 2026-12-07). Live since 2026-12-07 11:48 (1ef207b)
 
 **Context**:
 - Review Priority 3 item 11, last part: SQLite FTS5 as home for keyword search (and later metadata and chunk text)
@@ -1023,19 +1023,19 @@ Strip temoa to a pure search engine:
 
 **Alternatives**: keep rank_bm25 (no work, 420 MB stays); FTS5 column weights instead of repeated text (untested; might recover the 2 keyword-only right-firsts).
 
-**Implementation** (0155ba4): `BM25Index` keeps its name and `build`/`search`/file-filter interface; `.temoa/keyword_index.db` holds a contentless FTS5 table (`contentless_delete`, SQLite 3.43+) and a notes table with each note's text once. Full builds rename a new file into place; incremental reindex calls `update()` with the changed and deleted notes; a reindex with no note changes builds a missing index and deletes the old pickles. Each thread reopens its connection when the file's inode changes. `tag_boost` (never passed) is gone; `rank-bm25` dropped from the dependencies.
+**Implementation** (1ef207b): `BM25Index` keeps its name and `build`/`search`/file-filter interface; `.temoa/keyword_index.db` holds a contentless FTS5 table (`contentless_delete`, SQLite 3.43+) and a notes table with each note's text once. Full builds rename a new file into place; incremental reindex calls `update()` with the changed and deleted notes; a reindex with no note changes builds a missing index and deletes the old pickles. Each thread reopens its connection when the file's inode changes. `tag_boost` (never passed) is gone; `rank-bm25` dropped from the dependencies.
 
 **Consequences** (live, after the switch):
 - Server footprint 2.12 GB to 1.80 GB
 - Keyword index 86 MB on disk (the pickles were 83 MB)
 - Hybrid recall@10 0.697 to 0.680, right first 47 of 54 both, 0 floods: as measured, within noise
-- `scripts/experiments/fts5/compare.py` runs only at bfc13aa, since it measures `BM25Index` on rank_bm25
+- `scripts/experiments/fts5/compare.py` runs only at 2c698e3, since it measures `BM25Index` on rank_bm25
 
 **See Also**: Entry 135, Entry 136, ARCHITECTURAL-REVIEW-2026-12.md item 11
 
 ## DEC-125: Store Note Fields Once in metadata.json (2026-12-07)
 
-**Status**: Accepted (Philip, 2026-12-07). Live since 2026-12-07 12:20 (03066f4)
+**Status**: Accepted (Philip, 2026-12-07). Live since 2026-12-07 12:20 (9874031)
 
 **Context**:
 - After DEC-124 the server's footprint is 1.8 GB. The vector index's metadata was the next item named for measurement

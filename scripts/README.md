@@ -86,5 +86,5 @@ Which session prefixes the first import excluded wasn't recorded. A rerun withou
 
 | Folder | What it measured |
 |:-------|:-----------------|
-| `experiments/fts5/` | rank_bm25 against a SQLite FTS5 prototype with the same text and tokens: build, size, load, memory, latency, agreement, judged-search recall (DEC-124). `results.json` is the 2026-12-07 run. Runs only at bfc13aa, before the switch |
+| `experiments/fts5/` | rank_bm25 against a SQLite FTS5 prototype with the same text and tokens: build, size, load, memory, latency, agreement, judged-search recall (DEC-124). `results.json` is the 2026-12-07 run. Runs only at 2c698e3, before the switch |
 | `experiments/metadata/` | Memory and load time of the vector index's metadata, against sharing frontmatter in memory, a per-note file and SQLite (DEC-125). `results.json` is the 2026-12-07 run |

@@ -1,7 +1,7 @@
 """Compare rank_bm25 (BM25Index) with the FTS5 prototype on the live amoxtli vault.
 
 Measured the code before the switch: it needs BM25Index on rank_bm25, so run it
-from a checkout of bfc13aa: uv run python scripts/experiments/fts5/compare.py
+from a checkout of 2c698e3: uv run python scripts/experiments/fts5/compare.py
 Builds both indexes under this folder (rb/, fts.db: delete afterwards), writes
 results.json and prints it. Takes about 5 minutes with the reranker.
 """
