@@ -17,47 +17,7 @@ from temoa.pipeline import (
     LimitStage,
     QueryFilterStage,
     default_pipeline,
-    set_score,
-    score_view,
-    SCORE_FLAT_ALIASES,
 )
-
-
-# --------------------------------------------------------------------------- #
-# Score envelope
-# --------------------------------------------------------------------------- #
-
-def test_set_score_writes_envelope_and_flat_field():
-    r: dict = {}
-    set_score(r, "semantic", 0.72)
-    set_score(r, "bm25", 12.4)
-    # canonical envelope
-    assert r["scores"]["semantic"] == 0.72
-    assert r["scores"]["bm25"] == 12.4
-    # legacy flat fields preserved for existing consumers
-    assert r["similarity_score"] == 0.72
-    assert r["bm25_score"] == 12.4
-
-
-def test_set_score_envelope_only_for_unaliased_name():
-    r: dict = {}
-    set_score(r, "bm25_base", 2.48)
-    assert r["scores"]["bm25_base"] == 2.48
-    assert "bm25_base" not in r  # no flat alias, lives only in envelope
-    assert "bm25_base" not in SCORE_FLAT_ALIASES
-
-
-def test_score_view_prefers_envelope():
-    r = {"scores": {"semantic": 0.5}, "similarity_score": 0.9}
-    assert score_view(r)["semantic"] == 0.5
-
-
-def test_score_view_reconstructs_from_flat_fields():
-    r = {"similarity_score": 0.6, "rrf_score": 0.01, "cross_encoder_score": 0.8}
-    view = score_view(r)
-    assert view["semantic"] == 0.6
-    assert view["rrf"] == 0.01
-    assert view["cross_encoder"] == 0.8
 
 
 # --------------------------------------------------------------------------- #

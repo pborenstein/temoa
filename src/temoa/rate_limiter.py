@@ -65,34 +65,6 @@ class RateLimiter:
             requests.append(now)
             return True
 
-    def get_remaining(
-        self,
-        client_id: str,
-        endpoint: str,
-        max_requests: int,
-        window_seconds: int = 3600
-    ) -> int:
-        """
-        Get remaining requests available for this client/endpoint.
-
-        Args:
-            client_id: Client identifier
-            endpoint: Endpoint name
-            max_requests: Maximum requests allowed in window
-            window_seconds: Time window in seconds
-
-        Returns:
-            Number of requests remaining in current window
-        """
-        with self._lock:
-            now = time()
-            requests = self._requests[client_id][endpoint]
-
-            # Remove old requests outside window
-            requests[:] = [t for t in requests if now - t < window_seconds]
-
-            return max(0, max_requests - len(requests))
-
     def reset(self, client_id: str = None, endpoint: str = None):
         """
         Reset rate limit tracking.

@@ -9,16 +9,6 @@ It is intentionally minimal — no dependency-injection container, no plugin
 registry, no class hierarchy — per the project's "avoid over-engineering"
 principle (see ``CLAUDE.md``). Stages are plain objects implementing a one-method
 ``Protocol``.
-
-Score envelope
---------------
-Scores are currently scattered across inconsistent top-level fields
-(``similarity_score``, ``bm25_score``, ``rrf_score``, ``cross_encoder_score``,
-``time_boost``). :func:`set_score` introduces a canonical ``result["scores"]``
-dict **additively** — it writes both the canonical name and the legacy flat
-field — so existing consumers (``time_scoring``,
-``deduplicate_chunks``, the reranker) keep working unchanged while new code can
-read the unified envelope via :func:`score_view`.
 """
 
 from __future__ import annotations
@@ -27,52 +17,6 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional, Protocol, runtime_checkable
-
-
-# --------------------------------------------------------------------------- #
-# Score envelope
-# --------------------------------------------------------------------------- #
-
-# Canonical score name -> legacy flat field name. Canonical names that have no
-# legacy equivalent (e.g. "bm25_base") simply live in the envelope only.
-SCORE_FLAT_ALIASES: dict[str, str] = {
-    "semantic": "similarity_score",
-    "bm25": "bm25_score",
-    "rrf": "rrf_score",
-    "cross_encoder": "cross_encoder_score",
-    "time_boost": "time_boost",
-    "final": "final_score",
-}
-
-
-def set_score(result: dict, name: str, value: Any) -> None:
-    """Set a score on ``result`` both in the canonical envelope and, where one
-    exists, the legacy flat field.
-
-    Writing both keeps the abstraction strangler-safe: nothing that reads the
-    old flat names breaks the day the envelope is introduced.
-    """
-    scores = result.setdefault("scores", {})
-    scores[name] = value
-    flat = SCORE_FLAT_ALIASES.get(name)
-    if flat is not None:
-        result[flat] = value
-
-
-def score_view(result: dict) -> dict[str, Any]:
-    """Return the unified score envelope for ``result``.
-
-    Reads ``result["scores"]`` if present, otherwise reconstructs it from the
-    legacy flat fields so callers can rely on canonical names regardless of how
-    a result was produced.
-    """
-    if result.get("scores"):
-        return dict(result["scores"])
-    view: dict[str, Any] = {}
-    for canonical, flat in SCORE_FLAT_ALIASES.items():
-        if flat in result:
-            view[canonical] = result[flat]
-    return view
 
 
 # --------------------------------------------------------------------------- #
@@ -132,7 +76,6 @@ class Pipeline:
         self.stages = stages
 
     def run(self, ctx: SearchContext) -> SearchContext:
-        debug = bool(ctx.params.get("pipeline_debug"))
         for stage in self.stages:
             if not stage.applies(ctx):
                 continue

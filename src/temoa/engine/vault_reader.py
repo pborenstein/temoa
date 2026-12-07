@@ -182,12 +182,6 @@ class VaultReader:
 
         return metadata, body
     
-    def extract_inline_tags(self, content: str) -> List[str]:
-        """Extract inline #tags from markdown content."""
-        tag_pattern = r'#([a-zA-Z0-9_-]+)'
-        matches = re.findall(tag_pattern, content)
-        return list(set(matches))
-    
     @staticmethod
     def clean_content(content: str) -> str:
         """Clean markdown content for embedding.
@@ -424,66 +418,3 @@ class VaultReader:
 
         return content_objects
     
-    def get_strategic_subset(self, target_count: int = 200) -> List[Path]:
-        """Get a strategic subset of files for embeddings.
-        
-        Selects files across key domains for semantic diversity:
-        - Daily notes (recent entries for temporal patterns)
-        - Reference/Tech (technical interests)
-        - Reference/Culture (films, books, creative content) 
-        - L/ directory (personal reflections)
-        - Other reference materials
-        
-        Args:
-            target_count: Target number of files to select
-            
-        Returns:
-            List of strategically selected file paths
-        """
-        all_files = self.discover_files()
-        
-        daily_files = [f for f in all_files if "/Daily/" in str(f)]
-        reference_tech = [f for f in all_files if "/Reference/Tech/" in str(f)]
-        reference_culture = [f for f in all_files if "/Reference/Culture/" in str(f)]
-        l_files = [f for f in all_files if "/L/" in str(f) and "/Daily/" not in str(f)]
-        other_reference = [f for f in all_files if "/Reference/" in str(f) 
-                          and "/Tech/" not in str(f) and "/Culture/" not in str(f)]
-        
-        breakdown = {
-            "daily": min(50, len(daily_files)),
-            "reference_tech": min(40, len(reference_tech)), 
-            "reference_culture": min(30, len(reference_culture)),
-            "l_directory": min(50, len(l_files)),
-            "other_reference": min(30, len(other_reference))
-        }
-        
-        selected_files = []
-        
-        if daily_files:
-            daily_sample = daily_files[-breakdown["daily"]:]
-            selected_files.extend(daily_sample)
-        
-        if reference_tech:
-            tech_sample = reference_tech[:breakdown["reference_tech"]]
-            selected_files.extend(tech_sample)
-        
-        if reference_culture:
-            culture_sample = reference_culture[:breakdown["reference_culture"]]
-            selected_files.extend(culture_sample)
-        
-        if l_files:
-            l_sample = l_files[:breakdown["l_directory"]]
-            selected_files.extend(l_sample)
-        
-        if other_reference:
-            other_sample = other_reference[:breakdown["other_reference"]]
-            selected_files.extend(other_sample)
-        
-        logger.info(f"Strategic subset: {len(selected_files)} files selected")
-        logger.info(f"  Daily: {len([f for f in selected_files if '/Daily/' in str(f)])}")
-        logger.info(f"  Reference/Tech: {len([f for f in selected_files if '/Reference/Tech/' in str(f)])}")
-        logger.info(f"  Reference/Culture: {len([f for f in selected_files if '/Reference/Culture/' in str(f)])}")
-        logger.info(f"  L/ directory: {len([f for f in selected_files if '/L/' in str(f)])}")
-        logger.info(f"  Other Reference: {len([f for f in selected_files if '/Reference/' in str(f) and '/Tech/' not in str(f) and '/Culture/' not in str(f)])}")
-        
-        return selected_files

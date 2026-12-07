@@ -1,13 +1,12 @@
 """
-Core embedding engine for the Synthesis Project.
+Sentence-transformer embedding engine: loads the model on first use and embeds
+queries and indexed text.
 """
 import logging
 import threading
-from pathlib import Path
-from typing import List, Dict, Optional
+from typing import List, Optional
 import numpy as np
 from sentence_transformers import SentenceTransformer
-from tqdm import tqdm
 
 logger = logging.getLogger(__name__)
 

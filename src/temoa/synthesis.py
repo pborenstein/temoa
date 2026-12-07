@@ -4,7 +4,6 @@ and BM25 index for one vault, and runs semantic, BM25 and hybrid retrieval
 and indexing over them. The model stays loaded between searches.
 """
 import logging
-import re
 import threading
 import numpy as np
 from datetime import datetime, date
@@ -61,7 +60,6 @@ def extract_relevant_snippet(content: str, query: str, snippet_length: int = 150
 
     # Find first occurrence of any query term
     best_pos = -1
-    best_term = None
 
     for term in query_terms:
         # Skip very short terms
@@ -71,7 +69,6 @@ def extract_relevant_snippet(content: str, query: str, snippet_length: int = 150
         pos = content_lower.find(term)
         if pos != -1 and (best_pos == -1 or pos < best_pos):
             best_pos = pos
-            best_term = term
 
     # If no query terms found, return beginning
     if best_pos == -1:
@@ -230,10 +227,11 @@ class SynthesisError(SearchError):
 
 class SynthesisClient:
     """
-    Client for calling Synthesis via direct imports (NOT subprocess).
+    One vault's index: embedding engine, vault reader, embedding store and BM25.
 
-    This loads the sentence-transformer model into memory ONCE at startup.
-    Subsequent searches reuse the loaded model (~400ms vs ~3s per search).
+    The model loads on first use and stays in memory, so the server's
+    searches after the first skip the load. The name is historical: the
+    engine came from the standalone Synthesis project.
     """
 
     def __init__(

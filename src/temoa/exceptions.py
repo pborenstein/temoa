@@ -18,33 +18,11 @@ class TemoaError(Exception):
     pass
 
 
-class VaultReadError(TemoaError):
-    """Error reading vault files.
-
-    Raised when file I/O operations fail while reading vault content.
-    Examples: file not found, permission denied, encoding errors.
-    """
-    pass
-
-
 class SearchError(TemoaError):
     """Error during search operation.
 
     Raised when search operations fail. This includes semantic search,
     BM25 search and hybrid search operations.
-    """
-    pass
-
-
-class IndexError(TemoaError):
-    """Error during indexing operation.
-
-    Raised when building or updating search indexes fails.
-    Examples: embedding generation failed, BM25 index build failed,
-    storage write failed.
-
-    Note: Shadows built-in IndexError, but this is intentional and scoped
-    to Temoa module. Use `builtins.IndexError` if you need the built-in.
     """
     pass
 

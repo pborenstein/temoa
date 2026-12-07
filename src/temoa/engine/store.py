@@ -1,5 +1,5 @@
 """
-Embedding storage and persistence for the Synthesis Project.
+Embedding storage and persistence: the vector matrix, its metadata and index info on disk.
 """
 import json
 import logging
@@ -220,37 +220,3 @@ class EmbeddingStore:
         except:
             return {"error": "Could not load index information"}
     
-    def clear(self) -> None:
-        """Remove all stored embeddings."""
-        for file_path in [self.embeddings_file, self.metadata_file, self.index_file]:
-            if file_path.exists():
-                file_path.unlink()
-        with self._lock:
-            self._index = None
-        logger.info("Cleared all stored embeddings")
-    
-    def backup(self, backup_name: str = None) -> Path:
-        """Create a backup of current embeddings.
-        
-        Args:
-            backup_name: Optional name for backup. If None, uses timestamp.
-            
-        Returns:
-            Path to backup directory
-        """
-        if backup_name is None:
-            backup_name = datetime.now().strftime("%Y%m%d_%H%M%S")
-        
-        backup_dir = self.storage_dir.parent / f"backups/embeddings_{backup_name}"
-        backup_dir.mkdir(parents=True, exist_ok=True)
-        
-        if self.embeddings_file.exists():
-            np.save(backup_dir / "embeddings.npy", np.load(self.embeddings_file))
-        
-        for file_path in [self.metadata_file, self.index_file]:
-            if file_path.exists():
-                with open(file_path, 'r') as src, open(backup_dir / file_path.name, 'w') as dst:
-                    dst.write(src.read())
-        
-        logger.info(f"Created backup at: {backup_dir}")
-        return backup_dir

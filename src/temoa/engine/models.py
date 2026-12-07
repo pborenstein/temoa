@@ -2,7 +2,7 @@
 Model registry and configuration for sentence transformers.
 """
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 import logging
 
 logger = logging.getLogger(__name__)
@@ -127,49 +127,3 @@ class ModelRegistry:
         """Check if model name is valid."""
         return model_name in cls.MODELS
     
-    @classmethod
-    def get_compatible_models(cls, dimensions: int) -> List[ModelSpec]:
-        """Get models with matching dimensions."""
-        return [spec for spec in cls.MODELS.values() if spec.dimensions == dimensions]
-    
-    @classmethod
-    def suggest_models(cls, current_model: str) -> List[ModelSpec]:
-        """Suggest compatible models for comparison."""
-        current_spec = cls.get_model(current_model)
-        if not current_spec:
-            return list(cls.MODELS.values())
-        
-        # Get models with same dimensions (directly comparable)
-        compatible = cls.get_compatible_models(current_spec.dimensions)
-        
-        # Remove current model from suggestions
-        return [spec for spec in compatible if spec.name != current_model]
-    
-    @classmethod
-    def format_model_info(cls, model_name: str) -> str:
-        """Format model information for display."""
-        spec = cls.get_model(model_name)
-        if not spec:
-            return f"Unknown model: {model_name}"
-        
-        return f"""
-Model: {spec.name}
-  Dimensions: {spec.dimensions}
-  Speed: {spec.speed} | Quality: {spec.quality}
-  Use Case: {spec.use_case}
-  Description: {spec.description}
-  Max Sequence Length: {spec.max_sequence_length} tokens
-"""
-    
-    @classmethod
-    def format_model_table(cls) -> str:
-        """Format all models as a comparison table."""
-        header = f"{'Model':<25} {'Dim':<4} {'Speed':<8} {'Quality':<8} {'Use Case':<30}"
-        separator = "-" * len(header)
-        
-        rows = [header, separator]
-        for spec in cls.MODELS.values():
-            row = f"{spec.name:<25} {spec.dimensions:<4} {spec.speed:<8} {spec.quality:<8} {spec.use_case:<30}"
-            rows.append(row)
-        
-        return "\n".join(rows)

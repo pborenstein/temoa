@@ -9,7 +9,6 @@ from temoa.engine.chunking import (
     chunk_document,
     Chunk,
     estimate_token_count,
-    chunk_statistics
 )
 
 
@@ -214,41 +213,6 @@ class TestEstimateTokenCount:
         text = "The quick brown fox jumps over the lazy dog." * 10  # ~450 chars
         tokens = estimate_token_count(text)
         assert 100 <= tokens <= 130  # Roughly 450/4 = 112 tokens
-
-
-class TestChunkStatistics:
-    """Tests for chunk_statistics() function."""
-
-    def test_empty_chunks(self):
-        """Empty chunk list should return zero statistics."""
-        stats = chunk_statistics([])
-        assert stats['num_chunks'] == 0
-        assert stats['avg_chunk_size'] == 0
-        assert stats['total_content_size'] == 0
-
-    def test_single_chunk_stats(self):
-        """Single chunk should return correct statistics."""
-        content = "A" * 1000
-        chunks = chunk_document(content, "/test/file.md", chunk_size=2000, chunk_overlap=400)
-
-        stats = chunk_statistics(chunks)
-        assert stats['num_chunks'] == 1
-        assert stats['avg_chunk_size'] == 1000
-        assert stats['min_chunk_size'] == 1000
-        assert stats['max_chunk_size'] == 1000
-        assert stats['total_content_size'] == 1000
-
-    def test_multiple_chunks_stats(self):
-        """Multiple chunks should return aggregated statistics."""
-        content = "A" * 5000
-        chunks = chunk_document(content, "/test/file.md", chunk_size=2000, chunk_overlap=400)
-
-        stats = chunk_statistics(chunks)
-        assert stats['num_chunks'] > 1
-        assert stats['avg_chunk_size'] > 0
-        assert stats['min_chunk_size'] <= stats['avg_chunk_size'] <= stats['max_chunk_size']
-        assert stats['total_content_size'] == 5000
-        assert stats['avg_estimated_tokens'] > 0
 
 
 class TestChunkDataclass:

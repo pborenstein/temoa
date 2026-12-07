@@ -914,7 +914,7 @@ def log(vault, recent, show_stats, detail, session, output_json):
     config = Config()
 
     target = _resolve_vault(config, vault)
-    vault_path, storage_dir = target.path, target.storage_dir
+    storage_dir = target.storage_dir
 
     log_path = search_log_path(storage_dir)
     if not log_path.exists():
@@ -952,7 +952,7 @@ def log(vault, recent, show_stats, detail, session, output_json):
                 return
             click.echo(f"\nRecent searches ({len(data)}):\n")
             for row in data:
-                from datetime import datetime, timezone
+                from datetime import datetime
                 raw_ts = row.get("timestamp", "")
                 try:
                     dt = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))

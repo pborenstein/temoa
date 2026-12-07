@@ -270,37 +270,3 @@ def estimate_token_count(text: str) -> int:
     return len(text) // 4
 
 
-def chunk_statistics(chunks: List[Chunk]) -> Dict[str, Any]:
-    """
-    Calculate statistics for a list of chunks.
-
-    Args:
-        chunks: List of Chunk objects
-
-    Returns:
-        Dictionary with statistics
-    """
-    if not chunks:
-        return {
-            "num_chunks": 0,
-            "avg_chunk_size": 0,
-            "min_chunk_size": 0,
-            "max_chunk_size": 0,
-            "total_content_size": 0,
-            "avg_estimated_tokens": 0
-        }
-
-    chunk_sizes = [len(c.content) for c in chunks]
-
-    # Total content size is the maximum end_offset (for multi-chunk files)
-    # or the end_offset of the single chunk
-    total_size = max(c.end_offset for c in chunks) if chunks else 0
-
-    return {
-        "num_chunks": len(chunks),
-        "avg_chunk_size": sum(chunk_sizes) / len(chunk_sizes),
-        "min_chunk_size": min(chunk_sizes),
-        "max_chunk_size": max(chunk_sizes),
-        "total_content_size": total_size,
-        "avg_estimated_tokens": sum(estimate_token_count(c.content) for c in chunks) / len(chunks)
-    }

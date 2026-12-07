@@ -156,7 +156,6 @@ def _get_client(request: Request) -> tuple[SynthesisClient, Path, str]:
 
 @app.get("/health")
 def health(request: Request):
-    config: Config = request.app.state.config
     try:
         synthesis, vault_path, vault_name = _get_client(request)
         stats = synthesis.get_stats()
