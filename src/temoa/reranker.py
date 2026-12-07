@@ -65,7 +65,12 @@ class CrossEncoderReranker:
         # keeps memory for every new shape. On MPS the process grew about
         # 0.3 GB per search and died at the 20 GB cap; on CPU it stays flat
         # at the same speed.
-        self.model = CrossEncoder(model_name, device="cpu")
+        # Raw logits, no sigmoid: some rerankers (bge, mxbai) squash scores
+        # to 0-1 by default, where the time boost's fixed addend would
+        # outweigh relevance. Logits keep every model on the scale the boost
+        # was tuned for (ms-marco: about -11 to +10).
+        import torch
+        self.model = CrossEncoder(model_name, device="cpu", activation_fn=torch.nn.Identity())
         logger.info("Cross-encoder loaded successfully")
 
     def rerank(
