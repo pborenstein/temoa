@@ -19,7 +19,8 @@ Review Priority 3, models and chunking. Heading chunks are live for amoxtli (DEC
   - [x] Query/document prompts per model; arctic-m-v1.5, bge-base-v1.5, granite-r2 registered (c5ff992)
   - [x] MPS fix: pad batches to multiples of 64 tokens (f4adc30); driver memory grew per padded shape and arctic builds failed
   - [x] Arctic test index (45 min, 33,336 entries). Before grading: hybrid recall 0.711 vs live 0.780
-  - [ ] Granite test index at 512 tokens (1024 ran 26 s/batch); building, ~80 min
+  - [x] Pooled arctic + live top 10s; graded 188 notes blind (34 relevant). After: hybrid live 0.715 / arctic 0.712, 12 searches better and 11 worse; semantic arctic 0.672 vs 0.630. Right-first 47 vs 46. No case for arctic
+  - [ ] Granite test index at 512 tokens (1024 ran 26 s/batch); building, ~80 min; then pool granite alone (`pool.py run`, `pool.py batch`), grade, eval
   - [ ] Pool top 10s of the 54 judged searches, grade ungraded notes blind, eval, decide
 - [ ] Storage and structure (review Priority 3 item 11)
 
