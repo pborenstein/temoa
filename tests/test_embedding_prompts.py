@@ -42,22 +42,22 @@ def test_registry_prompts():
     assert bge.document_prompt == ""
 
 
-def test_long_lists_encode_in_slices_in_order(monkeypatch):
-    import temoa.engine.engine as eng
+def test_tokenizer_pads_to_multiple():
+    from temoa.engine.engine import _PadToMultiple
 
-    class Rows(FakeModel):
-        def encode(self, texts, prompt=None, **kwargs):
-            self.calls.append((list(texts), prompt))
-            return np.array([[float(t), 0.0] for t in texts], dtype=np.float32)
+    seen = {}
 
-    monkeypatch.setattr(eng, "ENCODE_SLICE", 2)
-    monkeypatch.setattr(eng, "_empty_device_cache", lambda: None)
-    engine = engine_with(document_prompt="D: ")
-    engine._model = Rows()
-    out = engine.embed_texts(["1", "2", "3", "4", "5"], show_progress=False)
-    assert out[:, 0].tolist() == [1, 2, 3, 4, 5]
-    assert [len(t) for t, _ in engine._model.calls] == [2, 2, 1]
-    assert {p for _, p in engine._model.calls} == {"D: "}
+    class Tok:
+        vocab_size = 7
+
+        def __call__(self, texts, **kwargs):
+            seen.update(kwargs)
+            return "ok"
+
+    tok = _PadToMultiple(Tok(), 64)
+    assert tok(["a"], padding=True) == "ok"
+    assert seen == {"padding": True, "pad_to_multiple_of": 64}
+    assert tok.vocab_size == 7
 
 
 def test_max_tokens_caps_sequence_length(monkeypatch):

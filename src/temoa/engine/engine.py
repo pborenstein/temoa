@@ -11,13 +11,30 @@ from tqdm import tqdm
 
 logger = logging.getLogger(__name__)
 
-ENCODE_SLICE = 1024  # texts per encode() call when indexing
+PAD_MULTIPLE = 64  # tokens; see _PadToMultiple
 
 
-def _empty_device_cache() -> None:
-    import torch
-    if torch.backends.mps.is_available():
-        torch.mps.empty_cache()
+class _PadToMultiple:
+    """Tokenizer wrapper that pads each batch to a multiple of PAD_MULTIPLE tokens.
+
+    sentence-transformers pads a batch to its longest text, so indexing a vault
+    produces hundreds of distinct tensor shapes. On MPS each new shape keeps
+    driver memory that empty_cache() does not return: an arctic-embed-m index
+    build grew past 18 GiB and failed. Rounding the padding leaves at most
+    max_seq_length / PAD_MULTIPLE shapes; embeddings are unchanged (padding is
+    masked).
+    """
+
+    def __init__(self, tokenizer, multiple: int = PAD_MULTIPLE):
+        self._tokenizer = tokenizer
+        self._multiple = multiple
+
+    def __call__(self, *args, **kwargs):
+        kwargs.setdefault("pad_to_multiple_of", self._multiple)
+        return self._tokenizer(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._tokenizer, name)
 
 
 class EmbeddingEngine:
@@ -63,6 +80,9 @@ class EmbeddingEngine:
                 print(f"\n✓ Model '{self.model_name}' downloaded and cached\n")
             if self.max_tokens and self._model.max_seq_length > self.max_tokens:
                 self._model.max_seq_length = self.max_tokens
+            first = self._model[0] if hasattr(self._model, "__getitem__") else None
+            if getattr(first, "tokenizer", None) is not None:
+                first.tokenizer = _PadToMultiple(first.tokenizer)
         return self._model
     
     def embed_text(self, text: str) -> np.ndarray:
@@ -81,18 +101,8 @@ class EmbeddingEngine:
         """
         logger.info(f"Generating embeddings for {len(texts)} texts")
         
-        if len(texts) <= ENCODE_SLICE:
-            return self.model.encode(texts, show_progress_bar=show_progress,
-                                     prompt=self.document_prompt or None)
-        # A full vault in one encode() call ran MPS out of memory (cache
-        # grows across batches); encode in slices and empty the cache between
-        parts = []
-        starts = range(0, len(texts), ENCODE_SLICE)
-        for start in tqdm(starts, desc="Embedding", unit="slice", disable=not show_progress):
-            parts.append(self.model.encode(texts[start:start + ENCODE_SLICE],
-                                           prompt=self.document_prompt or None))
-            _empty_device_cache()
-        return np.concatenate(parts)
+        return self.model.encode(texts, show_progress_bar=show_progress,
+                                 prompt=self.document_prompt or None)
     
     def similarity(self, embedding1: np.ndarray, embedding2: np.ndarray) -> float:
         """Calculate cosine similarity between two embeddings."""
