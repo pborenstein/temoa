@@ -301,6 +301,40 @@ class TimeBoostStage:
         ctx.results = scorer.apply_boost(ctx.results, ctx.vault_path)
 
 
+RANK_BLEND = 0.25  # weight of fused rank in the final order of hybrid's top results (Entry 143)
+
+
+class BlendStage:
+    """Reorders hybrid's top ``limit`` results by cross-encoder score blended with fused rank.
+
+    The cross-encoder decides which notes make the top ``limit``; within them
+    the order is ``w * rrf / max_rrf + (1 - w) * sigmoid(cross_encoder_score)``.
+    On the judged searches this put a relevant note first more often (the
+    cross-encoder alone liked lists that quote the query, such as resonance
+    files) without changing recall. Hybrid with reranking only: semantic
+    results have no fused rank. ``ctx.params["rank_blend"]`` of 0 turns it off.
+    """
+
+    name = "blend"
+
+    def applies(self, ctx: SearchContext) -> bool:
+        return (ctx.search_mode == "hybrid" and bool(ctx.params.get("rerank", True))
+                and float(ctx.params.get("rank_blend", RANK_BLEND) or 0) > 0
+                and any("rrf_score" in r and "cross_encoder_score" in r for r in ctx.results))
+
+    def run(self, ctx: SearchContext) -> None:
+        import math
+        w = float(ctx.params.get("rank_blend", RANK_BLEND))
+        max_rrf = max((r.get("rrf_score") or 0.0) for r in ctx.results) or 1.0
+        top, rest = ctx.results[: ctx.limit], ctx.results[ctx.limit:]
+        for r in top:
+            ce = r.get("cross_encoder_score")
+            ce_part = 1.0 / (1.0 + math.exp(-ce)) if ce is not None else 0.0
+            r["blend_score"] = w * (r.get("rrf_score") or 0.0) / max_rrf + (1 - w) * ce_part
+        top.sort(key=lambda r: r["blend_score"], reverse=True)
+        ctx.results = top + rest
+
+
 class LimitStage:
     """Terminal limit, after reranking and time boost have set the order."""
 
@@ -329,5 +363,6 @@ def default_pipeline() -> Pipeline:
         QueryFilterStage(),
         RerankStage(),
         TimeBoostStage(),
+        BlendStage(),
         LimitStage(),
     ])

@@ -206,6 +206,31 @@ def deduplicate_chunks(
     return deduplicated
 
 
+def keep_semantic_floor(fused: List[Dict[str, Any]], semantic: List[Dict[str, Any]],
+                        floor: int, limit: int) -> List[Dict[str, Any]]:
+    """The first ``limit`` fused results, with semantic's top ``floor`` notes always among them.
+
+    Fused rank alone let keyword hits push notes out of the reranker's pool
+    that it would have put in the top 10 (Entry 143). Kept notes stay in fused
+    order; the reranker sets the final order.
+    """
+    if floor <= 0:
+        return fused[:limit]
+    keep = []
+    for r in semantic:
+        path = r.get('relative_path')
+        if path not in keep:
+            keep.append(path)
+        if len(keep) >= min(floor, limit):
+            break
+    kept = set(keep)
+    for r in fused:
+        if len(kept) >= limit:
+            break
+        kept.add(r.get('relative_path'))
+    return [r for r in fused if r.get('relative_path') in kept][:limit]
+
+
 def _to_bm25_documents(vault_content) -> List[Dict[str, Any]]:
     """Convert whole-file VaultContent objects to BM25 document dicts."""
     return [
@@ -491,7 +516,8 @@ class SynthesisClient:
         self,
         query: str,
         limit: Optional[int] = None,
-        file_filter: Optional[List[str]] = None
+        file_filter: Optional[List[str]] = None,
+        semantic_floor: int = 0,
     ) -> Dict[str, Any]:
         """
         Perform hybrid search combining semantic and keyword (BM25) search.
@@ -640,8 +666,9 @@ class SynthesisClient:
             deduplicated_results = deduplicate_chunks(merged_results, max_chunks_per_file=1, merge_mode="best")
             logger.debug(f"After deduplication: {len(deduplicated_results)} results")
 
-            # Limit final results
-            deduplicated_results = deduplicated_results[:limit]
+            # Limit final results, keeping semantic's best notes in the pool
+            deduplicated_results = keep_semantic_floor(
+                deduplicated_results, semantic_results, semantic_floor, limit)
 
             # Add descriptions (frontmatter if available, otherwise content snippet)
             for result in deduplicated_results:

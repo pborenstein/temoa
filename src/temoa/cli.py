@@ -128,8 +128,8 @@ COMPACT_TOP = ("query", "total", "search_mode", "expanded_query", "served_by", "
 
 
 def _ranking_score(result: dict):
-    """The score that set the result's order: reranker, fused rank, similarity, or keyword."""
-    for key in ("cross_encoder_score", "rrf_score", "similarity_score", "bm25_score"):
+    """The score that set the result's order: blend, reranker, fused rank, similarity, or keyword."""
+    for key in ("blend_score", "cross_encoder_score", "rrf_score", "similarity_score", "bm25_score"):
         if result.get(key) is not None:
             return round(float(result[key]), 3)
     return None

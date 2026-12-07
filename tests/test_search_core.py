@@ -32,8 +32,9 @@ class RecordingClient:
         self.calls.append(("search", limit))
         return {"results": []}
 
-    def hybrid_search(self, query, limit, file_filter=None):
+    def hybrid_search(self, query, limit, file_filter=None, semantic_floor=0):
         self.calls.append(("hybrid", limit))
+        self.semantic_floor = semantic_floor
         return {"results": []}
 
 
@@ -43,6 +44,16 @@ def test_run_search_retrieves_the_pool(hybrid, kind):
     run_search(client, "q", SearchOptions(limit=5, hybrid=hybrid, rerank=False, time_boost=False),
                config=cfg({"candidate_pool": 100}), vault_path=Path("/v"), vault_name="v")
     assert client.calls == [(kind, 100)]
+
+
+def test_hybrid_reserves_semantic_floor_by_default_and_config_overrides():
+    from temoa.search_core import HYBRID_SEMANTIC_FLOOR
+    client = RecordingClient()
+    opts = SearchOptions(limit=5, hybrid=True, rerank=False, time_boost=False)
+    run_search(client, "q", opts, config=cfg({}), vault_path=Path("/v"), vault_name="v")
+    assert client.semantic_floor == HYBRID_SEMANTIC_FLOOR
+    run_search(client, "q", opts, config=cfg({"hybrid_semantic_floor": 0}), vault_path=Path("/v"), vault_name="v")
+    assert client.semantic_floor == 0
 
 
 def test_option_overrides_config_pool():
@@ -138,3 +149,15 @@ def test_filtered_search_skips_default_min_score(tmp_path, extra, kept, reported
                          config=cfg(), vault_path=tmp_path, vault_name="v")
     assert len(outcome.results) == kept
     assert outcome.response["min_score"] == reported
+
+
+def test_keep_semantic_floor_reserves_semantic_notes():
+    from temoa.synthesis import keep_semantic_floor
+    fused = [{"relative_path": p} for p in ["k1", "k2", "k3", "s1", "k4", "s2"]]
+    semantic = [{"relative_path": p} for p in ["s2", "s2", "s1", "k1"]]  # chunks repeat a note
+    paths = lambda rs: [r["relative_path"] for r in rs]
+    assert paths(keep_semantic_floor(fused, semantic, 0, 3)) == ["k1", "k2", "k3"]
+    # s2 and s1 are kept, the rest filled in fused order; fused order is preserved
+    assert paths(keep_semantic_floor(fused, semantic, 2, 4)) == ["k1", "k2", "s1", "s2"]
+    # the floor never exceeds the limit
+    assert len(keep_semantic_floor(fused, semantic, 10, 2)) == 2

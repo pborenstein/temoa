@@ -207,8 +207,39 @@ def test_default_pipeline_contains_all_stages():
     names = [s.name for s in pipe.stages]
     assert names == [
         "score_filter", "status_filter", "query_filter",
-        "rerank", "time_boost", "limit",
+        "rerank", "time_boost", "blend", "limit",
     ]
+
+
+def _blend_ctx(results, **params):
+    return SearchContext(query="q", search_mode="hybrid", limit=2,
+                         params={"rerank": True, **params}, results=results)
+
+
+def test_blend_reorders_only_the_top_limit():
+    """A strong fused rank lifts a note within the top limit; the note outside stays out."""
+    from temoa.pipeline import BlendStage
+    results = [
+        {"relative_path": "a.md", "cross_encoder_score": 3.0, "rrf_score": 0.001},
+        {"relative_path": "b.md", "cross_encoder_score": 2.8, "rrf_score": 0.030},
+        {"relative_path": "c.md", "cross_encoder_score": -5.0, "rrf_score": 0.033},
+    ]
+    ctx = _blend_ctx(results)
+    stage = BlendStage()
+    assert stage.applies(ctx)
+    stage.run(ctx)
+    assert [r["relative_path"] for r in ctx.results] == ["b.md", "a.md", "c.md"]
+    assert "blend_score" in ctx.results[0] and "blend_score" not in ctx.results[2]
+
+
+def test_blend_skipped_for_semantic_off_or_without_rerank():
+    from temoa.pipeline import BlendStage
+    results = [{"relative_path": "a.md", "cross_encoder_score": 1.0, "rrf_score": 0.01}]
+    assert not BlendStage().applies(_blend_ctx(results, rank_blend=0))
+    assert not BlendStage().applies(_blend_ctx(results, rerank=False))
+    semantic = SearchContext(query="q", search_mode="semantic", limit=2, params={"rerank": True},
+                             results=[{"relative_path": "a.md", "cross_encoder_score": 1.0}])
+    assert not BlendStage().applies(semantic)
 
 
 def test_default_pipeline_end_to_end_semantic_no_services():

@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-from .pipeline import SearchContext, default_pipeline
+from .pipeline import RANK_BLEND, SearchContext, default_pipeline
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +20,7 @@ OVERFETCH = 3               # retrieve at least limit * OVERFETCH candidates...
 DEFAULT_CANDIDATE_POOL = 0  # ...and at least search.candidate_pool. Default 0: a
                             # 100 floor was tried 2026-11-28 and temoa eval showed
                             # no gain (SEARCH-QUALITY-PLAN Phase 3)
+HYBRID_SEMANTIC_FLOOR = 15  # hybrid's pool keeps semantic's top 15 notes (Entry 143)
 
 
 DEFAULT_MIN_SCORE = 0.3
@@ -207,7 +208,10 @@ def run_search(
     if options.hybrid:
         from .synthesis import SynthesisError
         try:
-            data = client.hybrid_search(query, limit=search_limit, file_filter=file_filter)
+            data = client.hybrid_search(
+                query, limit=search_limit, file_filter=file_filter,
+                semantic_floor=int(config._config.get("search", {}).get(
+                    "hybrid_semantic_floor", HYBRID_SEMANTIC_FLOOR) or 0))
             mode = "hybrid"
         except SynthesisError as e:
             logger.warning(f"Hybrid search failed, falling back to semantic: {e}")
@@ -242,6 +246,7 @@ def run_search(
                 or config._config.get("search", {}).get("rerank_text", "title"),
             "rerank_text_chars": config._config.get("search", {}).get("rerank_text_chars"),
             "time_boost": options.time_boost,
+            "rank_blend": config._config.get("search", {}).get("rank_blend", RANK_BLEND),
             "pipeline_debug": options.pipeline_debug,
             "include_types": options.include_types,
             "exclude_types": options.exclude_types,
