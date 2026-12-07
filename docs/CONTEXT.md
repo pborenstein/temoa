@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-12-07
-last_commit: 9874031
+last_commit: 48d6e80
 branch: main
 ---
 
@@ -12,7 +12,7 @@ branch: main
 
 Review Priority 3 items 10 and 11 (structure) are done: heading chunks live (DEC-121), all-mpnet-base-v2 kept (DEC-122),
 logs and working files out of the index (DEC-123), one index layer (Entry 134), keyword search on SQLite FTS5 (DEC-124), per-note metadata.json (DEC-125).
-Server footprint 2.12 GB this morning, 1.70 GB now.
+Server footprint 2.12 GB this morning, 1.70 GB now. Released as v3.0.0 (2026-12-07).
 
 ## Active Tasks
 
