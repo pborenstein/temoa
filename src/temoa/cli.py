@@ -774,12 +774,14 @@ def judge(search_id, used, irrelevant, missed, found_by, judge_name, session, va
 @click.option("--rerank/--no-rerank", default=True, help="Cross-encoder reranking (default: on)")
 @click.option("--rerank-text", "rerank_texts", multiple=True, type=click.Choice(["title", "content"]),
               help="What the cross-encoder reads; repeat to compare. Default: from config")
+@click.option("--rerank-model", "rerank_models", multiple=True,
+              help="Cross-encoder to rerank with (Hugging Face name); repeat to compare. Default: from config")
 @click.option("--time-boost/--no-time-boost", "time_boost", default=True, help="Recency boost (default: on)")
 @click.option("--judge", "judges", multiple=True, help="Use only this judge's verdicts (agent, harvest, philip, claude); repeatable")
 @click.option("--detail", is_flag=True, help="Show the rank of every relevant path, per search")
 @click.option("--vault", default=None, type=click.Path(exists=True, file_okay=False), help="Another folder of notes (default: the configured vault)")
 @click.option("--json", "output_json", is_flag=True, help="Output as JSON")
-def eval_cmd(mode, pools, rerank, rerank_texts, time_boost, judges, detail, vault, output_json):
+def eval_cmd(mode, pools, rerank, rerank_texts, rerank_models, time_boost, judges, detail, vault, output_json):
     """Replay judged searches and score how Temoa ranks the relevant notes.
 
     Each judged search's query runs again against the current index, once
@@ -792,6 +794,7 @@ def eval_cmd(mode, pools, rerank, rerank_texts, time_boost, judges, detail, vaul
       temoa eval                         # semantic and hybrid, configured pool
       temoa eval --mode semantic --pool 0 --pool 100
       temoa eval --judge harvest --detail
+      temoa eval --mode hybrid --rerank-model cross-encoder/ms-marco-MiniLM-L-6-v2 --rerank-model BAAI/bge-reranker-base
     """
     from .config import Config
     from .evaluation import K, ConfigScore, EvalConfig, score_query
@@ -820,23 +823,36 @@ def eval_cmd(mode, pools, rerank, rerank_texts, time_boost, judges, detail, vaul
         raise click.ClickException("no judged searches; record some with temoa judge")
 
     modes = ["semantic", "hybrid"] if mode == "both" else [mode]
-    configs = [EvalConfig(mode=m, pool=p, rerank=rerank, time_boost=time_boost, rerank_text=t)
-               for m in modes for p in (pools or [None]) for t in (rerank_texts or [None])]
+    configs = [EvalConfig(mode=m, pool=p, rerank=rerank, time_boost=time_boost, rerank_text=t, rerank_model=rm)
+               for m in modes for p in (pools or [None]) for t in (rerank_texts or [None])
+               for rm in (rerank_models or [None])]
 
     if not output_json:
         click.echo(f"Replaying {len(judged)} judged searches x {len(configs)} configuration(s)...", err=True)
     client = SynthesisClient(vault_path=vault_path, model=vault_model, storage_dir=storage_dir)
-    services = SearchServices(time_scorer=build_time_scorer(config))
+    time_scorer = build_time_scorer(config)
+    rerankers = {}  # one model load per cross-encoder
+
+    def services_for(cfg):
+        if not cfg.rerank:
+            return SearchServices(time_scorer=time_scorer)
+        from .reranker import CrossEncoderReranker, rerank_model_name
+        name = cfg.rerank_model or rerank_model_name(config)
+        if name not in rerankers:
+            rerankers[name] = CrossEncoderReranker(name)
+        return SearchServices(reranker=rerankers[name], time_scorer=time_scorer)
 
     scores = []
     for cfg in configs:
         cs = ConfigScore(cfg)
+        services = services_for(cfg)
         for s in judged:
             options = SearchOptions(limit=K, hybrid=cfg.mode == "hybrid", rerank=cfg.rerank,
                                     time_boost=cfg.time_boost, candidate_pool=cfg.pool,
                                     rerank_text=cfg.rerank_text)
             outcome = run_search(client, s["query"], options, config=config,
                                  vault_path=vault_path, vault_name=vault_name, services=services)
+            cs.search_ms.append(outcome.total_ms)
             returned = [r.get("relative_path") for r in outcome.results]
             cs.queries.append(score_query(s["search_id"], s["query"], returned,
                                           s["relevant"], s["irrelevant"]))
@@ -849,10 +865,11 @@ def eval_cmd(mode, pools, rerank, rerank_texts, time_boost, judges, detail, vaul
         return
 
     width = max(len(c.config.label()) for c in scores)
-    click.echo(f"\n{'Configuration':<{width}}  Searches  recall@{K}   MRR    Flood")
+    click.echo(f"\n{'Configuration':<{width}}  Searches  recall@{K}   MRR    Flood  Median")
     for c in scores:
         flood = f"{sum(q.flooded for q in c.queries if q.flooded)}/{c.flood_counted}" if c.flood_counted else "-"
-        click.echo(f"{c.config.label():<{width}}  {c.n:>8}  {c.recall:>9.3f}  {c.mrr:.3f}  {flood:>5}")
+        median = f"{c.median_ms / 1000:.2f}s" if c.median_ms is not None else "-"
+        click.echo(f"{c.config.label():<{width}}  {c.n:>8}  {c.recall:>9.3f}  {c.mrr:.3f}  {flood:>5}  {median:>6}")
     if gone:
         click.echo(f"\n{gone} judged path(s) no longer in the vault were left out.")
 

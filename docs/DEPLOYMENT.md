@@ -56,6 +56,7 @@ Temoa reads the first config it finds: `$TEMOA_CONFIG_PATH`, `~/.config/temoa/co
 | `search.hybrid_enabled` | `true` | Hybrid is the default mode; `false` makes semantic the default |
 | `search.rerank_text` | `title` | What the cross-encoder reads: `title`, or `content` (title, description, start of the note) |
 | `search.rerank_text_chars` | 1000 | Characters of note text for `rerank_text: content` |
+| `search.rerank_model` | `cross-encoder/ms-marco-MiniLM-L-6-v2` | Cross-encoder for reranking (Hugging Face name); compare candidates with `temoa eval --rerank-model` first |
 | `index.enable_chunking` | `false` | Chunk long notes in `temoa index`, `temoa reindex` and `POST /reindex`; flags override |
 | `search.candidate_pool` | 0 | Minimum candidates retrieved for filtering and reranking; the pool is the larger of this and 3 × `--limit` |
 | `search.time_decay` | `{enabled: true, half_life_days: 90, max_boost: 0.2}` | Recency boost |

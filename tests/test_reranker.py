@@ -148,3 +148,11 @@ def test_rerank_preserves_original_fields():
 
     # Cross-encoder score should be added
     assert 'cross_encoder_score' in reranked[0]
+
+
+def test_rerank_model_from_config():
+    from types import SimpleNamespace
+    from temoa.reranker import DEFAULT_RERANK_MODEL, rerank_model_name
+    assert rerank_model_name(SimpleNamespace(_config={})) == DEFAULT_RERANK_MODEL
+    assert rerank_model_name(SimpleNamespace(_config={"search": {}})) == DEFAULT_RERANK_MODEL
+    assert rerank_model_name(SimpleNamespace(_config={"search": {"rerank_model": "x/y"}})) == "x/y"

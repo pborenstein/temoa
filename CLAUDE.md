@@ -89,10 +89,12 @@ temoa/
 **Location**: `src/temoa/engine/` — extracted from the standalone Synthesis project (2026-07), now a regular temoa package
 **Role**: Sentence-transformer embeddings, model registry, vault reader, chunking. `SynthesisClient` (synthesis.py) wraps it and keeps the model in memory.
 
-**Models available** (configured per vault):
-- `all-MiniLM-L6-v2` (384d, fast) — default
-- `all-mpnet-base-v2` (768d, better quality)
-- `all-MiniLM-L12-v2` (384d, better quality)
+**Embedding models** (`default_model` in config; an index is searched with the model it was built with):
+- `all-mpnet-base-v2` (768d) — amoxtli
+- `all-MiniLM-L6-v2` (384d, fast) — 1002, and the fallback when config names no model
+- `all-MiniLM-L12-v2` (384d)
+
+**Reranker**: `cross-encoder/ms-marco-MiniLM-L-6-v2`, on CPU (on MPS memory grew per search; Entry 129)
 
 ---
 

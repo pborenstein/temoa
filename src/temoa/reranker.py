@@ -23,6 +23,13 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_RERANK_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+
+
+def rerank_model_name(config) -> str:
+    """The cross-encoder this config names in ``search.rerank_model``, or the default."""
+    return (config._config.get("search", {}).get("rerank_model") or DEFAULT_RERANK_MODEL)
+
 
 class CrossEncoderReranker:
     """Re-ranks search results using cross-encoder for better precision.
@@ -40,7 +47,7 @@ class CrossEncoderReranker:
         model_name: HuggingFace model identifier
     """
 
-    def __init__(self, model_name: str = 'cross-encoder/ms-marco-MiniLM-L-6-v2'):
+    def __init__(self, model_name: str = DEFAULT_RERANK_MODEL):
         """Initialize cross-encoder model.
 
         Args:

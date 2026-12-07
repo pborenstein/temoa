@@ -206,17 +206,19 @@ Runs every judged search's query again, in this process, against the current ind
 | recall@10 | Share of a search's relevant notes (judged used or missed) in the top 10, averaged over searches |
 | MRR | 1 / rank of the first relevant note in the top 10, averaged (0 when none) |
 | Flood | Searches whose top 3 are all judged irrelevant, over searches that have irrelevant judgments |
+| Median | Median time of one search in the run (the first search of each row loads its models) |
 
 | Option | Effect |
 |:-------|:-------|
 | `--mode` | `semantic`, `hybrid`, or `both` (default); each is a row |
 | `--pool N` | Candidate pool to test; repeat to compare. `0` means `limit × 3` (the default); `100` was the floor tried on 2026-11-28. Default: the config |
 | `--rerank-text title\|content` | What the cross-encoder reads; repeat to compare. Default: the config |
+| `--rerank-model NAME` | Cross-encoder (Hugging Face name) to rerank with; repeat to compare. A new name downloads once. Default: `search.rerank_model` |
 | `--rerank` / `--no-rerank`, `--time-boost` / `--no-time-boost` | Apply to every row |
 | `--judge NAME` | Count only this judge's verdicts (`agent`, `harvest`, `philip`, `claude`); repeatable. Reference baseline: `--judge philip --judge claude` |
 | `--detail` | Per search: recall, reciprocal rank, and the rank of each relevant note (`-` when outside the top 10) |
 
-A run over 25 searches and four configurations takes about two minutes. Treat differences smaller than a few relevant notes as noise until there are more judged searches. A long run with content reranking can exhaust GPU memory (`MPS backend out of memory`); run one `--mode` at a time.
+A run over 25 searches and four configurations takes about two minutes. Treat differences smaller than a few relevant notes as noise until there are more judged searches. The cross-encoder runs on CPU, so long runs no longer exhaust GPU memory (Entry 129).
 
 To evaluate a different index without touching the live one, point `TEMOA_CONFIG_PATH` at a config whose `index_path` is elsewhere, and `TEMOA_SEARCH_LOG` at the real search log, which holds the judgments.
 

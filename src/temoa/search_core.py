@@ -219,8 +219,8 @@ def run_search(
     pipeline_services = {}
     if options.rerank:
         if services.reranker is None:
-            from .reranker import CrossEncoderReranker
-            services.reranker = CrossEncoderReranker()
+            from .reranker import CrossEncoderReranker, rerank_model_name
+            services.reranker = CrossEncoderReranker(rerank_model_name(config))
         pipeline_services["reranker"] = services.reranker
     if options.time_boost:
         pipeline_services["time_scorer"] = services.time_scorer or build_time_scorer(config)

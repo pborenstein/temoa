@@ -26,11 +26,14 @@ class EvalConfig:
     rerank: bool = True
     time_boost: bool = True
     rerank_text: Optional[str] = None  # None = config
+    rerank_model: Optional[str] = None  # None = config
 
     def label(self) -> str:
         parts = [self.mode, f"pool={self.pool if self.pool is not None else 'config'}"]
         if self.rerank_text:
             parts.append(f"rerank-text={self.rerank_text}")
+        if self.rerank_model:
+            parts.append(f"reranker={self.rerank_model.rsplit('/', 1)[-1]}")
         if not self.rerank:
             parts.append("no-rerank")
         if not self.time_boost:
@@ -53,6 +56,15 @@ class QueryScore:
 class ConfigScore:
     config: EvalConfig
     queries: list[QueryScore] = field(default_factory=list)
+    search_ms: list[int] = field(default_factory=list)
+
+    @property
+    def median_ms(self) -> Optional[int]:
+        """Median run_search() time; the first search per config pays model warm-up."""
+        if not self.search_ms:
+            return None
+        ordered = sorted(self.search_ms)
+        return ordered[len(ordered) // 2]
 
     @property
     def scored(self) -> list[QueryScore]:
@@ -88,6 +100,7 @@ class ConfigScore:
             "mrr": round(self.mrr, 4),
             "flood_rate": None if self.flood_rate is None else round(self.flood_rate, 4),
             "flood_counted": self.flood_counted,
+            "median_ms": self.median_ms,
             "per_query": [
                 {"search_id": q.search_id, "query": q.query, "recall": round(q.recall, 4),
                  "rr": round(q.rr, 4), "ranks": q.ranks, "flooded": q.flooded}

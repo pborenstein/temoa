@@ -12,7 +12,7 @@ from .__version__ import __version__
 from .config import Config, ConfigError
 from .query_expansion import QueryExpander
 from .rate_limiter import RateLimiter
-from .reranker import CrossEncoderReranker
+from .reranker import CrossEncoderReranker, rerank_model_name
 from .fingerprint import HEADER as FINGERPRINT_HEADER, code_fingerprint
 from .search_core import SearchOptions, SearchServices, build_time_scorer, run_search
 from .search_log import SearchLog, search_log_path
@@ -87,7 +87,7 @@ async def lifespan(app: FastAPI):
         logger.info("  ✓ Vault client ready")
 
         logger.info("  ⏳ Loading cross-encoder model (may take 2-3s)...")
-        reranker = CrossEncoderReranker()
+        reranker = CrossEncoderReranker(rerank_model_name(config))
         logger.info("  ✓ Cross-encoder reranker ready")
 
         query_expander = QueryExpander(max_expansion_terms=3)
