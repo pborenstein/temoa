@@ -768,3 +768,19 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: none
 
 **Files**: `synthesis.py`, `snippets.py`, `engine/`, `pipeline.py`, `time_scoring.py`, `pyproject.toml`, `uv.lock`, see commits
+
+## Entry 135: FTS5 Measured Against rank_bm25 (2026-12-07)
+
+**What**: Item 11's last question. An FTS5 prototype with `BM25Index`'s interface, built from the same text and tokens, compared on build, size, load, memory, speed, agreement and judged-search recall. Stale 2025 BM25 files deleted first (Philip).
+
+**Why**: The review named FTS5 as a home for keyword search, metadata and chunk text. Philip asked to evaluate it.
+
+**How**:
+- `scripts/experiments/fts5/`: prototype, `compare.py`, `results.json`
+- Ranking is a match: within noise in hybrid (0.680 vs 0.697, 3 better, 5 worse), 90% shared top 10
+- Memory is the difference: rank_bm25 adds 423 MB to a process, FTS5 5 MB; the server's footprint is 2.1 GB (RSS shows 88 MB because macOS compresses)
+- Incremental update of 20 notes: 0.02 s, against today's full BM25 rebuild on every reindex
+
+**Decisions**: DEC-124 (Proposed)
+
+**Files**: `scripts/experiments/fts5/`, `scripts/README.md`

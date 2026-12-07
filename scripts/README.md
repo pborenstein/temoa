@@ -81,3 +81,9 @@ Which session prefixes the first import excluded wasn't recorded. A rerun withou
 - Paths are matched against the vault as it is now; notes renamed since a search are not found.
 - Searches in a shell loop (`temoa search "$q"`) can't be paired with their queries and come out as error rows.
 - Every row has `reviewed: false`. These are candidates, not judgments.
+
+## Experiments
+
+| Folder | What it measured |
+|:-------|:-----------------|
+| `experiments/fts5/` | rank_bm25 against a SQLite FTS5 prototype with the same text and tokens: build, size, load, memory, latency, agreement, judged-search recall (DEC-124). `results.json` is the 2026-12-07 run |

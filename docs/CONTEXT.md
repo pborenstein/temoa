@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-12-07
-last_commit: 59cf055
+last_commit: 6e55310
 branch: main
 ---
 
@@ -11,12 +11,12 @@ branch: main
 ## Current Focus
 
 Review Priority 3 items 10 and 11 (structure) are done: heading chunks live (DEC-121), all-mpnet-base-v2 kept (DEC-122),
-logs and working files out of the index (DEC-123), one index layer (Entry 134). Now: evaluating SQLite FTS5 against rank-bm25.
+logs and working files out of the index (DEC-123), one index layer (Entry 134). FTS5 measured (DEC-124, Proposed).
 
 ## Active Tasks
 
 - [x] Item 11 structure: `SynthesisClient` owns engine/reader/store, dead code and 4 unused deps gone, time-boost NameError fixed (Entry 134)
-- [ ] Item 11, last part: SQLite FTS5 for metadata, chunk text and keyword search (measure first)
+- [ ] Philip to decide DEC-124: FTS5 for keyword search (same ranking within noise, 423 MB less memory)
 - [ ] Cross-encoder back on MPS now that batches pad to 64 tokens (Entry 129 growth likely the same cause)
 
 ## Blockers
@@ -34,4 +34,4 @@ None.
 
 ## Next Session
 
-Item 11's FTS5 question, or the cross-encoder on MPS.
+If DEC-124 is accepted, implement FTS5 (prototype in `scripts/experiments/fts5/`). Otherwise the cross-encoder on MPS.

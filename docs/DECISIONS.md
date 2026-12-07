@@ -991,3 +991,36 @@ Strip temoa to a pure search engine:
 - Follow-up (419996f): a note with no body embeds "title. description" (18 notes; in 9 the description lacks the title). Test index, then installed by copying its embeddings: 11 probe searches for those notes and the 54-search eval ranked identically, because the cross-encoder already reads the title. Kept because the embedded text now names the note. The previous embeddings are in the session scratchpad
 
 **See Also**: DEC-121, DEC-122
+
+## DEC-124: SQLite FTS5 for Keyword Search, for Memory Rather Than Quality (2026-12-07)
+
+**Status**: Proposed (Claude, 2026-12-07). Measured, not implemented; Philip to decide
+
+**Context**:
+- Review Priority 3 item 11, last part: SQLite FTS5 as home for keyword search (and later metadata and chunk text)
+- `BM25Index` is rank_bm25's `BM25Okapi` pickled with a full copy of every note's text, rebuilt from all notes on every reindex, held in the server's memory
+- The machine has 16 GB and is not getting more (Philip, 2026-12-07)
+
+**Measurement** (`scripts/experiments/fts5/`): an FTS5 prototype given the same text and tokens as `BM25Index`, so only the engine differs (FTS5 bm25: k1 1.2, fixed; rank_bm25: k1 1.5). 8,407 notes, 301 logged queries, 54 judged searches.
+
+| | rank_bm25 | FTS5 |
+|:--|--:|--:|
+| Memory added to the process | 423 MB | 5 MB |
+| Load at server start or after a reindex | 0.29 s | 0.001 s |
+| Full build | 4.2 s | 5.2 s |
+| Update 20 changed notes | full rebuild (4.2 s) | 0.02 s |
+| Disk | 83 MB | 133 MB (text stored twice; external-content table would shrink it) |
+| Query, median / p90 | 12 / 18 ms | 23 / 41 ms (ranking alone 13 ms; the rest is fetching rows) |
+| Top 10 shared with rank_bm25 | | 90%; same top result 271 of 300 |
+| Keyword-only: recall@10, right first | 0.603, 40 | 0.600, 38 (4 better, 6 worse) |
+| Hybrid: recall@10, right first | 0.697, 47 | 0.680, 47 (3 better, 5 worse) |
+| Hybrid search, median | 706 ms | 713 ms |
+
+- The server's footprint is 2.1 GB; the BM25 index is about a fifth of it. The vector metadata (`metadata.json`) adds another 142 MB
+- Quality differences are within noise (±1-2 searches); keyword speed is lost in a 0.7 s search
+
+**Proposal**: replace `BM25Index` with an FTS5 index in the vault's `.temoa/`, keeping its interface (`build`, `search`, file filter), with incremental updates from reindex's change list and an external-content table. Moving `metadata.json` into the same database is a separate, later step, measured on its own.
+
+**Alternatives**: keep rank_bm25 (no work, 420 MB stays); FTS5 column weights instead of repeated text (untested; might recover the 2 keyword-only right-firsts).
+
+**See Also**: Entry 135, ARCHITECTURAL-REVIEW-2026-12.md item 11

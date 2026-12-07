@@ -123,7 +123,9 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] `index.exclude` globs; amoxtli drops `log/`, transcripts, agent memory and `clauding/` working files (113 files); empty notes skipped; eval leaves out excluded judgments — DEC-123
 - [x] Notes with no body embed "title. description" (18 notes); probes and eval unchanged, the reranker already reads titles — DEC-123, Entry 133
 - [x] Review Priority 3, storage and structure: `SynthesisClient` owns engine, reader and store (`engine/pipeline.py` gone); 273 lines of dead code; one metadata builder; 4 unused dependencies dropped; time boost NameError fixed — Entry 134
-- [ ] SQLite FTS5 as home for metadata, chunk text and keyword search (review item 11, last part): measure before deciding
+- [x] SQLite FTS5 measured: ranking within noise of rank_bm25, 423 MB less memory, incremental updates — DEC-124 (Proposed), Entry 135
+- [ ] If DEC-124 is accepted: FTS5 replaces `BM25Index` (external-content table, incremental updates from reindex)
+- [ ] Later, measured separately: `metadata.json` (142 MB in memory) into the same SQLite database
 - [x] `temoa index`, `temoa stats` and `/health` count notes as files, not index entries
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
 - [ ] Position-aware reranker blending — fix hybrid burying good semantic results (BM25 floods conceptual queries; plan in `docs/archive/qmd-pipeline-improvements.md`)
