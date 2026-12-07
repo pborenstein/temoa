@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-12-07
-last_commit: f73fc29
+last_commit: 59cf055
 branch: main
 ---
 
@@ -10,8 +10,8 @@ branch: main
 
 ## Current Focus
 
-Review Priority 3 item 10 (models and chunking) is done: heading chunks live (DEC-121), all-mpnet-base-v2 kept (DEC-122).
-The amoxtli index now leaves out logs and Claude's working files, and skips empty notes (DEC-123).
+Review Priority 3 items 10 and 11 (structure) are done: heading chunks live (DEC-121), all-mpnet-base-v2 kept (DEC-122),
+logs and working files out of the index (DEC-123), one index layer (Entry 134). Now: evaluating SQLite FTS5 against rank-bm25.
 
 ## Active Tasks
 
@@ -34,4 +34,4 @@ None.
 
 ## Next Session
 
-Item 11's FTS5 question, or the cross-encoder on MPS. Two stale 2025 BM25 files sit in `.temoa/all-mpnet-base-v2/` (nothing reads them; ask before deleting).
+Item 11's FTS5 question, or the cross-encoder on MPS.

@@ -763,7 +763,7 @@ make the history navigable and give users a way to run back to the UI version.
 - Bug (9e3e15a): the time-boost `except` logged an undefined name, so an unreadable note raised `NameError` and failed the search; regression test fails on the old code
 - `_entry_metadata` replaces two copies; pyyaml, beautifulsoup4, python-frontmatter, obsidiantools dropped; `install-tool.sh` rerun (f73fc29)
 - Eval identical before and after (hybrid recall@10 0.697); live search, stats and reindex checked. The class keeps its historical name
-- Not done: SQLite FTS5 (item 11, last part); two 2025 BM25 files in `.temoa/all-mpnet-base-v2/` that nothing reads were left on disk
+- Not done: SQLite FTS5 (item 11, last part). Two 2025 BM25 files in `.temoa/all-mpnet-base-v2/` that nothing read were deleted (Philip)
 
 **Decisions**: none
 
