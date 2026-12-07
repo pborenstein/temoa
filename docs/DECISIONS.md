@@ -937,7 +937,7 @@ Strip temoa to a pure search engine:
 
 ## DEC-122: Keep all-mpnet-base-v2; Pad Batches to Multiples of 64 Tokens (2026-12-07)
 
-**Status**: Proposed (Claude, 2026-12-07, working on its own at Philip's request). Nothing live changed except the padding
+**Status**: Accepted (Philip, 2026-12-07: the most sensible choice for 16 GB). Proposed by Claude working alone; nothing live changed except the padding
 
 **Context**:
 - Review Priority 3 item 10, last part: a newer embedder against all-mpnet-base-v2, on a test index, with pooled grading (the DEC-121 method)

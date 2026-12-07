@@ -15,7 +15,6 @@ The amoxtli index now leaves out logs and Claude's working files, and skips empt
 
 ## Active Tasks
 
-- [ ] Philip to review DEC-122 (Claude's call, made alone)
 - [ ] Storage and structure (review Priority 3 item 11)
 - [ ] Cross-encoder back on MPS now that batches pad to 64 tokens (Entry 129 growth likely the same cause)
 
