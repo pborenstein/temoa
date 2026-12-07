@@ -833,3 +833,18 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-125
 
 **Files**: `engine/store.py`, `tests/test_metadata_format.py`, `tests/test_reindex.py`
+
+## Entry 139: Release v3.0.0 (2026-12-07)
+
+**What**: v3.0.0 tagged, pushed and published on GitHub: 80 commits since v2.3.0, the search-quality work of Entries 120-138.
+
+**Why**: Philip asked for a release at the end of a long session. A major version because DEC-114 removed `temoa vaults`, `/vaults` and the `vault` parameter (Philip chose 3.0 over 2.4).
+
+**How**:
+- CHANGELOG 3.0.0 entry: summary, then Added, Changed, Removed (the removal marked BREAKING), Fixed, with commit links; the old `[Unreleased]` items folded in
+- 26 of the session's commits carried `Claude-Session:` lines against Philip's CLAUDE.md. Before the push they were reworded with `git filter-branch --msg-filter` over the unpushed range (trees unchanged, backup branch kept until the push), and the hashes cited in DECISIONS, the chronicle, CONTEXT and `scripts/` were remapped (f1927d8). The project memory that allowed system-supplied attribution was corrected
+- `install-tool.sh` rerun; server restarted
+
+**Decisions**: none
+
+**Files**: `CHANGELOG.md`, `pyproject.toml`, `uv.lock`, CLAUDE.md, `docs/IMPLEMENTATION.md`
