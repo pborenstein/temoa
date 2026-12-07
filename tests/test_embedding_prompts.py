@@ -70,4 +70,4 @@ def test_max_tokens_caps_sequence_length(monkeypatch):
     monkeypatch.setattr(eng, "SentenceTransformer", Loaded)
     assert EmbeddingEngine("m", max_tokens=1024).model.max_seq_length == 1024
     assert EmbeddingEngine("m").model.max_seq_length == 8192
-    assert ModelRegistry.get_model("ibm-granite/granite-embedding-english-r2").max_tokens == 1024
+    assert ModelRegistry.get_model("ibm-granite/granite-embedding-english-r2").max_tokens == 512

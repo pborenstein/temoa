@@ -108,7 +108,7 @@ class ModelRegistry:
             speed="medium",
             quality="better",
             max_sequence_length=8192,
-            max_tokens=1024,
+            max_tokens=512,
         ),
     }
     
