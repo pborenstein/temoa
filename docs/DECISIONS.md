@@ -968,3 +968,25 @@ Strip temoa to a pure search engine:
 - The grader was Claude, blind to the index
 
 **See Also**: DEC-120, DEC-121, Entry 129, ARCHITECTURAL-REVIEW-2026-12.md item 10
+
+## DEC-123: `index.exclude`; Logs and Claude's Working Files Leave the amoxtli Index (2026-12-07)
+
+**Status**: Accepted (Philip, 2026-12-07)
+
+**Context**:
+- The skip list was hardcoded in `vault_reader.py` (dot folders, `Utilities/`, `node_modules/`) and could not be set per vault. amoxtli's `log/` (99 cron logs and archives), session transcripts and Claude's working files were indexed
+- Granite (DEC-122) ranked empty files into top 10s: 7 of the 10 zero-byte files were logs
+
+**Decision**:
+1. `index.exclude`: vault-relative globs on top of the built-in list. `*` stays in one folder, `**` spans folders (`glob_match`; `Path.match` on 3.11 treats `**` like `*`)
+2. amoxtli: `log/**`, `clauding/transcripts/**`, `clauding/memory/**`, `clauding/*.md`, `clauding/*.txt`. History, memoranda, zeitgeist and resonance stay (Philip)
+3. The chunked reader skips notes whose embedded text is empty (no body, no description), as the unchunked reader already did
+4. `temoa reindex` drops newly excluded notes: change detection already counts a file the reader no longer returns as deleted
+5. `temoa eval` leaves out relevant judgments on excluded paths, as it does for deleted ones
+
+**Consequences**:
+- Reindex: 113 files dropped; 8,407 files, 32,974 entries; no excluded or empty file left
+- 8 relevant judgments (mostly "zeitgeist", on zeitgeist logs in `log/archive/`) are now left out of the eval. Hybrid recall@10 0.696 to 0.697, right first 47 of 54, unchanged
+- Frontmatter-only notes with a description stay indexed (23 hubs such as George Orwell). Their title is not embedded; untested whether it should be
+
+**See Also**: DEC-121, DEC-122

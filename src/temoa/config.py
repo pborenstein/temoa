@@ -284,11 +284,15 @@ class Config:
         )
 
 
-def apply_chunk_strategy(client, config) -> str:
-    """Set the client's reader to the config's index.chunk_strategy ("window" or "headings")."""
-    strategy = getattr(config, "_config", {}).get("index", {}).get("chunk_strategy", "window")
+def apply_index_settings(client, config) -> str:
+    """Set the client's reader from the config's index section: chunk_strategy
+    ("window" or "headings") and exclude (vault-relative globs skipped on top of
+    the built-in exclusions). Returns the chunk strategy."""
+    index = getattr(config, "_config", {}).get("index", {}) or {}
+    strategy = index.get("chunk_strategy", "window")
     reader = getattr(getattr(client, "pipeline", None), "reader", None)
     if reader is not None:
         reader.chunk_strategy = strategy
+        reader.extra_excludes = list(index.get("exclude", []) or [])
     return strategy
 

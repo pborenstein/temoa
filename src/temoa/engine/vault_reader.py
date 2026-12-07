@@ -50,6 +50,33 @@ class VaultContent:
         return f"VaultContent('{self.relative_path}', {len(self.content)} chars{chunk_info})"
 
 
+def glob_match(path: str, pattern: str) -> bool:
+    """Match a vault-relative POSIX path against a glob anchored at the vault root.
+
+    ``*`` and ``?`` stay within one path segment; ``**`` matches any number of
+    segments, so ``log/**`` is everything under log/ and ``clauding/*.md`` only
+    the files directly in clauding/.
+    """
+    parts, i = [], 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            parts.append("(?:.*/)?")
+            i += 3
+        elif pattern.startswith("**", i):
+            parts.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            parts.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            parts.append("[^/]")
+            i += 1
+        else:
+            parts.append(re.escape(pattern[i]))
+            i += 1
+    return re.fullmatch("".join(parts), path) is not None
+
+
 class VaultReader:
     """Reads and processes vault content for embedding generation."""
     
@@ -59,6 +86,9 @@ class VaultReader:
         # "window" (fixed-size sliding window) or "headings"; the indexing
         # commands set it from index.chunk_strategy
         self.chunk_strategy = "window"
+        # Vault-relative glob patterns skipped on top of the built-in ones;
+        # the indexing commands set them from index.exclude
+        self.extra_excludes: List[str] = []
         if not self.vault_root.exists():
             raise ValueError(f"Vault root does not exist: {vault_root}")
         
@@ -124,6 +154,9 @@ class VaultReader:
                         exclude = True
                         break
             
+            if not exclude and any(glob_match(relative_path.as_posix(), p) for p in self.extra_excludes):
+                exclude = True
+
             if not exclude:
                 filtered_files.append(file_path)
         
@@ -364,7 +397,9 @@ class VaultReader:
                     chunk_overlap=chunk_overlap,
                     chunk_threshold=chunk_threshold
                 )
-                content_objects.extend(chunks)
+                # A note with no body and no description embeds as an empty
+                # string, which some models rank near every query
+                content_objects.extend(c for c in chunks if c.content.strip())
 
             num_files = len(files)
             num_chunks = len(content_objects)

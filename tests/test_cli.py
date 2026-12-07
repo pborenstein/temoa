@@ -4,6 +4,7 @@ These pin down what the CLI returns today, so the same expectations can be
 checked when the CLI starts asking the warm server first (DEC-105).
 """
 import json
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -660,6 +661,25 @@ def test_eval_text_table(gleaning_search):
     assert result.exit_code == 0, result.output
     assert "recall@10" in result.stdout
     assert "semantic pool=config" in result.stdout and "hybrid pool=config" in result.stdout
+
+
+def test_eval_leaves_out_excluded_relevant_paths(gleaning_search):
+    """A judged note that index.exclude now leaves out can't be returned, so eval drops it."""
+    import os
+    judge(gleaning_search, "--used", "L/Gleanings/sourdough-starter.md", "--judge", "evalexcl")
+    cfg_path = Path(os.environ["TEMOA_CONFIG_PATH"])
+    original = cfg_path.read_text()
+    cfg = json.loads(original)
+    cfg.setdefault("index", {})["exclude"] = ["L/Gleanings/sourdough-*"]
+    cfg_path.write_text(json.dumps(cfg))
+    try:
+        result = CliRunner().invoke(main, ["eval", "--mode", "semantic", "--judge", "evalexcl", "--json"])
+    finally:
+        cfg_path.write_text(original)
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["relevant_paths_missing"] == 1
+    assert data["configs"][0]["per_query"][0]["ranks"] == {}
 
 
 def test_eval_without_judgments(vault):

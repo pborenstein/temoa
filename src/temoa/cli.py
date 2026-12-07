@@ -388,8 +388,8 @@ def index(vault, force, model, enable_chunking, chunk_size, chunk_overlap, chunk
             model=embedding_model,
             storage_dir=storage_dir
         )
-        from .config import apply_chunk_strategy
-        strategy = apply_chunk_strategy(client, config)
+        from .config import apply_index_settings
+        strategy = apply_index_settings(client, config)
 
         if enable_chunking:
             click.echo(f"Chunking: {strategy}, size={chunk_size}, overlap={chunk_overlap}, threshold={chunk_threshold}")
@@ -457,8 +457,8 @@ def reindex(vault, force, model, enable_chunking, chunk_size, chunk_overlap, chu
             model=embedding_model,
             storage_dir=storage_dir
         )
-        from .config import apply_chunk_strategy
-        apply_chunk_strategy(client, config)
+        from .config import apply_index_settings
+        apply_index_settings(client, config)
 
         if log_format:
             result = client.reindex(
@@ -818,9 +818,13 @@ def eval_cmd(mode, pools, rerank, rerank_texts, rerank_models, time_boost, judge
 
     search_log.init()
     judged = search_log.judged_searches(list(judges) or None)
+    from .engine.vault_reader import glob_match
+    excludes = (config._config.get("index", {}) or {}).get("exclude", []) or [] if target.is_configured else []
     gone = 0
     for s in judged:
-        kept = {p for p in s["relevant"] if (vault_root / p).is_file()}
+        # Notes deleted since, or excluded from the index, can't be returned
+        kept = {p for p in s["relevant"] if (vault_root / p).is_file()
+                and not any(glob_match(p, x) for x in excludes)}
         gone += len(s["relevant"]) - len(kept)
         s["relevant"] = kept
     if not judged:
@@ -875,7 +879,7 @@ def eval_cmd(mode, pools, rerank, rerank_texts, rerank_models, time_boost, judge
         median = f"{c.median_ms / 1000:.2f}s" if c.median_ms is not None else "-"
         click.echo(f"{c.config.label():<{width}}  {c.n:>8}  {c.recall:>9.3f}  {c.mrr:.3f}  {flood:>5}  {median:>6}")
     if gone:
-        click.echo(f"\n{gone} judged path(s) no longer in the vault were left out.")
+        click.echo(f"\n{gone} judged path(s) deleted from the vault or excluded from the index were left out.")
 
     if detail:
         for c in scores:

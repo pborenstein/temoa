@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from .__version__ import __version__
-from .config import Config, ConfigError, apply_chunk_strategy
+from .config import Config, ConfigError, apply_index_settings
 from .query_expansion import QueryExpander
 from .rate_limiter import RateLimiter
 from .reranker import CrossEncoderReranker, rerank_model_name
@@ -237,7 +237,7 @@ def reindex(
         # Searches keep running meanwhile on the index they loaded; the
         # embedding store and BM25 pick up the new files on their next search,
         # so the cached client (and its loaded model) stays.
-        apply_chunk_strategy(synthesis, config)
+        apply_index_settings(synthesis, config)
         result = synthesis.reindex(
             force=force,
             enable_chunking=enable_chunking,

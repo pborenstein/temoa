@@ -120,7 +120,8 @@ Condensed milestones (details in `docs/archive/chronicles-v1/`):
 - [x] Review Priority 3, heading chunks: test index, pooled grading of 246 notes; hybrid recall@10 0.765 to 0.812, floods 2 to 0; live for amoxtli — DEC-121, Entry 131
 - [x] Review Priority 3, newer embedder: arctic-embed-m-v1.5 and granite-r2 within noise of all-mpnet-base-v2 after pooled grading of 333 notes; mpnet stays. Query/document prompts per model; MPS builds pad to 64 tokens — DEC-122, Entry 132
 - [ ] Cross-encoder back on MPS? Entry 129's per-search memory growth is likely the per-shape cause DEC-122 fixed for embeddings
-- [ ] Empty notes in the index: granite ranked blank daily notes and logs into top 10s; check whether they should be indexed at all
+- [x] `index.exclude` globs; amoxtli drops `log/`, transcripts, agent memory and `clauding/` working files (113 files); empty notes skipped; eval leaves out excluded judgments — DEC-123
+- [ ] Embed the title of frontmatter-only hub notes (George Orwell's description never names him); needs a full `temoa index`
 - [ ] Review Priority 3, storage and structure: merge `SynthesisClient` with `engine/pipeline.py`, dead code, SQLite FTS5 candidate
 - [x] `temoa index`, `temoa stats` and `/health` count notes as files, not index entries
 - [ ] Score baseline: calibrate what a "good" cross-encoder score looks like with known-good queries (plan Phase 3)
