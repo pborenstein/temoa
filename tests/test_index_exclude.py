@@ -68,3 +68,21 @@ def test_no_exclude_setting_keeps_everything(tmp_path):
     apply_index_settings(SimpleNamespace(pipeline=SimpleNamespace(reader=reader)), SimpleNamespace(_config={}))
     assert reader.extra_excludes == []
     assert len(reader.discover_files()) == 9
+
+
+def test_body_less_note_embeds_title_and_description(tmp_path):
+    vault = make_vault(tmp_path)
+    (vault / "Reference/George Orwell.md").write_text(
+        "---\ntitle: George Orwell\ndescription: Aw c'mon, you know who he is\n---\n\n")
+    reader = VaultReader(vault)
+    for chunking in (True, False):
+        items = {c.relative_path: c.content for c in reader.read_vault(enable_chunking=chunking, show_progress=False)}
+        assert items["Reference/George Orwell.md"] == "George Orwell. Aw c'mon, you know who he is"
+        assert items["Reference/stub.md"] == "Stub. a stub with a description"
+        assert items["L/note.md"] == "a real note about orwell"   # notes with a body are unchanged
+
+
+def test_compose_keeps_body_notes_unchanged():
+    assert VaultReader.compose_embedding_content("desc", "body", "T") == "desc. body"
+    assert VaultReader.compose_embedding_content(None, "body", "T") == "body"
+    assert VaultReader.compose_embedding_content(None, "", "T") == ""

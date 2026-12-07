@@ -208,8 +208,17 @@ class VaultReader:
     def compose_embedding_content(
         description: Optional[str],
         cleaned_content: str,
+        title: Optional[str] = None,
     ) -> str:
-        """Compose the text embedded and chunked for a note: description + cleaned body."""
+        """Compose the text embedded and chunked for a note: description + cleaned body.
+
+        A note with no body (a hub such as a person or film stub) is embedded as
+        "title. description": its description alone may not name it ("Aw c'mon,
+        you know who George Orwell is"). A note with neither stays empty and is
+        skipped by read_vault.
+        """
+        if description and not cleaned_content and title:
+            return f"{title}. {description}"
         if description:
             return f"{description}. {cleaned_content}"
         return cleaned_content
@@ -247,7 +256,7 @@ class VaultReader:
 
             cleaned_content = self.clean_content(content)
             description = frontmatter.get('description') if frontmatter else None
-            embedding_content = self.compose_embedding_content(description, cleaned_content)
+            embedding_content = self.compose_embedding_content(description, cleaned_content, str(title))
 
             return VaultContent(
                 file_path=file_path,
@@ -309,7 +318,7 @@ class VaultReader:
             tags = list(set(tags))
             cleaned_content = self.clean_content(content)
             description = frontmatter.get('description') if frontmatter else None
-            embedding_content = self.compose_embedding_content(description, cleaned_content)
+            embedding_content = self.compose_embedding_content(description, cleaned_content, str(title))
 
             # Check if chunking is needed
             if not should_chunk(embedding_content, threshold=chunk_threshold):
