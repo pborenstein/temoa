@@ -291,7 +291,7 @@ def note_text_for_rerank(result: dict, vault_path, max_chars: int = RERANK_TEXT_
             body = body or ""
             if result.get("description", "") is None:
                 # No frontmatter description: the snippet comes from this read
-                from .engine.pipeline import body_snippet
+                from .snippets import body_snippet
                 result["description"] = body_snippet(body)
             start = result.get("chunk_start") if result.get("is_chunk") else None
             if start:

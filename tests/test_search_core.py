@@ -89,12 +89,12 @@ class Candidates(RecordingClient):
 
 def test_descriptions_read_only_for_returned_notes(tmp_path, monkeypatch):
     """A snippet is read for each returned note without a frontmatter description, and no others."""
-    from temoa.engine import pipeline as engine_pipeline
+    from temoa import snippets as snippets_mod
     (tmp_path / "a.md").write_text("Body of a, the first note.")
     (tmp_path / "c.md").write_text("Body of c.")
     reads = []
-    real = engine_pipeline.read_description
-    monkeypatch.setattr(engine_pipeline, "read_description",
+    real = snippets_mod.read_description
+    monkeypatch.setattr(snippets_mod, "read_description",
                         lambda root, rel, *a: reads.append(rel) or real(root, rel, *a))
 
     outcome = run_search(Candidates(), "q", SearchOptions(limit=2, rerank=False, time_boost=False),

@@ -8,7 +8,6 @@ lazily from code paths that may not need the model (e.g. CLI startup).
 from .engine import EmbeddingEngine
 from .vault_reader import VaultReader, VaultContent
 from .store import EmbeddingStore
-from .pipeline import EmbeddingPipeline
 from .models import ModelRegistry
 
 __all__ = [
@@ -16,6 +15,5 @@ __all__ = [
     "VaultReader",
     "VaultContent",
     "EmbeddingStore",
-    "EmbeddingPipeline",
     "ModelRegistry",
 ]

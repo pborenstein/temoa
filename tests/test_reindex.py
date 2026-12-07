@@ -143,7 +143,7 @@ def test_semantic_candidate_pool_counts_notes_not_chunks(tmp_path):
     """find_similar returns top_k distinct notes even when one note has many top-scoring chunks."""
     import numpy as np
     from unittest.mock import MagicMock
-    from temoa.engine.pipeline import EmbeddingPipeline
+    from temoa.synthesis import SynthesisClient
 
     vault = tmp_path / "vault"
     storage = tmp_path / "storage"
@@ -151,7 +151,7 @@ def test_semantic_candidate_pool_counts_notes_not_chunks(tmp_path):
     for name in ("big.md", "other1.md", "other2.md", "other3.md"):
         (vault / name).write_text(f"Content of {name}\n")
 
-    pipe = EmbeddingPipeline(vault_root=vault, storage_dir=storage)
+    pipe = SynthesisClient(vault, "all-MiniLM-L6-v2", storage_dir=storage)
     # 5 chunks of big.md score highest, followed by 3 distinct notes
     embeddings = np.array([
         [1.00, 0.00],  # big.md chunk 0 (best chunk for big.md: sim 1.0)
@@ -255,22 +255,22 @@ def test_full_rebuild_keeps_existing_index_until_save(chunked_vault, monkeypatch
 
     vault, storage = chunked_vault
     client = SynthesisClient(vault_path=vault, model="all-MiniLM-L6-v2", storage_dir=storage)
-    before_emb, before_meta, _ = client.pipeline.store.load_embeddings()
+    before_emb, before_meta, _ = client.store.load_embeddings()
     assert before_emb is not None
 
     saw_existing_during_embed = False
 
     def failing_embed(texts, show_progress=True):
         nonlocal saw_existing_during_embed
-        saw_existing_during_embed = client.pipeline.store.exists()
+        saw_existing_during_embed = client.store.exists()
         raise RuntimeError("interrupted mid-rebuild")
 
-    monkeypatch.setattr(client.pipeline.engine, "embed_texts", failing_embed)
+    monkeypatch.setattr(client.engine, "embed_texts", failing_embed)
     with pytest.raises(Exception, match="interrupted mid-rebuild"):
         client.reindex(force=True, enable_chunking=True, show_progress=False)
 
     assert saw_existing_during_embed is True
-    after_emb, after_meta, _ = client.pipeline.store.load_embeddings()
+    after_emb, after_meta, _ = client.store.load_embeddings()
     assert after_emb is not None
     assert len(after_emb) == len(before_emb)
     assert len(after_meta) == len(before_meta)

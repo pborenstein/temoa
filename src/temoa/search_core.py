@@ -148,7 +148,7 @@ def run_search(
     # (DEC-116, DEC-119)
     file_filter = None
     from .server_filters import has_filters, prefilter_paths
-    store = getattr(getattr(client, "pipeline", None), "store", None)
+    store = getattr(client, "store", None)
     metadata = store.load_embeddings()[1] if store is not None else None
     if metadata is not None:
         file_filter = prefilter_paths(metadata, options)
@@ -165,7 +165,7 @@ def run_search(
         # Internal text fields stay out of the output: hybrid's BM25 hits carry
         # the note's full text, and content reranking adds rerank_text. Agents
         # read description; these only inflate the JSON.
-        from .engine.pipeline import read_description
+        from .snippets import read_description
         for r in response.get("results", []):
             r.pop("content", None)
             r.pop("rerank_text", None)

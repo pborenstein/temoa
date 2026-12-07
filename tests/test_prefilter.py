@@ -46,7 +46,7 @@ class FilteringClient:
     model_name = "m"
 
     def __init__(self):
-        self.pipeline = SimpleNamespace(store=SimpleNamespace(load_embeddings=lambda: (None, META, None)))
+        self.store = SimpleNamespace(load_embeddings=lambda: (None, META, None))
         self.file_filter = "unset"
 
     def search(self, query, limit, file_filter=None):
@@ -82,9 +82,9 @@ def test_no_filter_no_prefilter():
 
 
 def test_find_similar_masks_rows(tmp_path):
-    from temoa.engine.pipeline import EmbeddingPipeline
+    from temoa.synthesis import SynthesisClient
 
-    p = EmbeddingPipeline.__new__(EmbeddingPipeline)
+    p = SynthesisClient.__new__(SynthesisClient)
     emb = np.array([[1.0, 0.0], [0.9, 0.1], [0.0, 1.0]], dtype=np.float32)
     meta = [{"relative_path": "a.md"}, {"relative_path": "b.md"}, {"relative_path": "c.md"}]
     p.store = SimpleNamespace(load_embeddings=lambda: (emb, meta, {}))

@@ -290,7 +290,7 @@ def apply_index_settings(client, config) -> str:
     the built-in exclusions). Returns the chunk strategy."""
     index = getattr(config, "_config", {}).get("index", {}) or {}
     strategy = index.get("chunk_strategy", "window")
-    reader = getattr(getattr(client, "pipeline", None), "reader", None)
+    reader = getattr(client, "reader", None)
     if reader is not None:
         reader.chunk_strategy = strategy
         reader.extra_excludes = list(index.get("exclude", []) or [])

@@ -229,12 +229,12 @@ def test_missing_files_clear_the_cached_index(tmp_path):
 def test_search_results_do_not_write_into_the_cached_index(tmp_path):
     import numpy as np
     from unittest.mock import MagicMock
-    from temoa.engine.pipeline import EmbeddingPipeline
+    from temoa.synthesis import SynthesisClient
 
     vault = tmp_path / "vault"
     vault.mkdir()
     (vault / "apple.md").write_text("About apples.\n")
-    pipe = EmbeddingPipeline(vault_root=vault, storage_dir=tmp_path / "storage")
+    pipe = SynthesisClient(vault, "all-MiniLM-L6-v2", storage_dir=tmp_path / "storage")
     write_index(tmp_path / "storage", ["apple.md"])
     pipe.engine.embed_text = MagicMock(return_value=np.array([1.0], dtype=np.float32))
 

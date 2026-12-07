@@ -49,7 +49,7 @@ def rels(reader, items):
 def test_excludes_from_config_and_empty_notes_skipped(tmp_path):
     vault = make_vault(tmp_path)
     reader = VaultReader(vault)
-    client = SimpleNamespace(pipeline=SimpleNamespace(reader=reader))
+    client = SimpleNamespace(reader=reader)
     config = SimpleNamespace(_config={"index": {"chunk_strategy": "headings", "exclude": [
         "log/**", "clauding/*.md", "clauding/*.txt", "clauding/memory/**"]}})
 
@@ -65,7 +65,7 @@ def test_excludes_from_config_and_empty_notes_skipped(tmp_path):
 def test_no_exclude_setting_keeps_everything(tmp_path):
     vault = make_vault(tmp_path)
     reader = VaultReader(vault)
-    apply_index_settings(SimpleNamespace(pipeline=SimpleNamespace(reader=reader)), SimpleNamespace(_config={}))
+    apply_index_settings(SimpleNamespace(reader=reader), SimpleNamespace(_config={}))
     assert reader.extra_excludes == []
     assert len(reader.discover_files()) == 9
 

@@ -1,5 +1,5 @@
 """Description snippets for notes without a frontmatter description."""
-from temoa.engine.pipeline import SNIPPET_SOURCE_CHARS, body_snippet, content_snippet, read_description
+from temoa.snippets import SNIPPET_SOURCE_CHARS, body_snippet, content_snippet, read_description
 
 
 def test_short_text_whole():

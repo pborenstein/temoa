@@ -1,9 +1,7 @@
 """
-Embedding engine client - loads model once, keeps in memory.
-
-Wraps temoa.engine (the embedding pipeline extracted from the standalone
-Synthesis project) to achieve ~400ms search times by keeping the
-sentence-transformer model in memory.
+The index client: owns the embedding engine, vault reader, embedding store
+and BM25 index for one vault, and runs semantic, BM25 and hybrid retrieval
+and indexing over them. The model stays loaded between searches.
 """
 import logging
 import re
@@ -11,7 +9,7 @@ import threading
 import numpy as np
 from datetime import datetime, date
 from pathlib import Path
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 from urllib.parse import quote
 
 from .bm25_index import BM25Index, reciprocal_rank_fusion
@@ -268,37 +266,26 @@ class SynthesisClient:
         # Lazy import: loading the engine package pulls in sentence_transformers,
         # which is slow — keep it out of module import time
         try:
-            from .engine import EmbeddingPipeline, ModelRegistry
-
-            self.EmbeddingPipeline = EmbeddingPipeline
-            self.ModelRegistry = ModelRegistry
+            from .engine import EmbeddingEngine, EmbeddingStore, ModelRegistry, VaultReader
+            from .storage import model_storage_dir
         except ImportError as e:
             raise SynthesisError(f"Could not import embedding engine: {e}")
 
-        # Validate model
-        if not self.ModelRegistry.validate_model(model):
-            available = list(self.ModelRegistry.list_models().keys())
-            raise SynthesisError(
-                f"Unknown model '{model}'. Available models: {available}"
-            )
+        spec = ModelRegistry.get_model(model)
+        if spec is None:
+            available = list(ModelRegistry.list_models().keys())
+            raise SynthesisError(f"Unknown model '{model}'. Available models: {available}")
 
-        # Initialize Synthesis pipeline
-        # This loads the model into memory (takes ~10-15s, but only once!)
+        # The model itself loads on first use (EmbeddingEngine.model)
         try:
-            logger.info(f"Loading sentence-transformer model '{model}' (this may take 10-15s)...")
-            self.pipeline = self.EmbeddingPipeline(
-                vault_root=self.vault_path,
-                storage_dir=self.storage_dir,
-                model_name=model
-            )
-            logger.info(f"✓ Model '{model}' loaded into memory")
-        except (ImportError, RuntimeError, IOError, OSError) as e:
-            # Expected failures during model initialization
-            raise SynthesisError(f"Failed to initialize Synthesis pipeline: {e}")
-        except Exception as e:
-            # Unexpected error - log with traceback and re-raise
-            logger.error(f"Unexpected error initializing pipeline: {e}", exc_info=True)
-            raise SynthesisError(f"Failed to initialize Synthesis pipeline: {e}")
+            self.engine = EmbeddingEngine(model, query_prompt=spec.query_prompt,
+                                          document_prompt=spec.document_prompt,
+                                          max_tokens=spec.max_tokens)
+            self.reader = VaultReader(self.vault_path)
+            self.store = EmbeddingStore(model_storage_dir(self.storage_dir, model),
+                                        vault_path=self.vault_path)
+        except (ImportError, RuntimeError, IOError, OSError, ValueError) as e:
+            raise SynthesisError(f"Failed to initialize embedding engine: {e}")
 
         # Initialize BM25 index (for hybrid search)
         try:
@@ -358,7 +345,7 @@ class SynthesisClient:
             top_k = limit if limit else 10
 
             # Perform search with optional file filter
-            results = self.pipeline.find_similar(
+            results = self.find_similar(
                 query,
                 top_k=top_k,
                 file_filter=file_filter,
@@ -544,7 +531,7 @@ class SynthesisClient:
 
             # Semantic search. The query is embedded once, here, and reused
             # below to score BM25-only hits
-            query_embedding = self.pipeline.engine.embed_text(query)
+            query_embedding = self.engine.embed_text(query)
             semantic_data = self.search(query, limit=fetch_limit, file_filter=file_filter,
                                         query_embedding=query_embedding)
             semantic_results = semantic_data.get('results', [])
@@ -615,7 +602,7 @@ class SynthesisClient:
             first_index = {}
             embeddings_array = None
             if bm25_only:
-                embeddings_array, metadata_list, _ = self.pipeline.store.load_embeddings()
+                embeddings_array, metadata_list, _ = self.store.load_embeddings()
                 if metadata_list is not None:
                     for idx, meta in enumerate(metadata_list):
                         path = meta.get('relative_path')
@@ -630,7 +617,7 @@ class SynthesisClient:
                 if semantic_match is not None:
                     result['similarity_score'] = semantic_match.get('similarity_score', 0.0)
                 elif embeddings_array is not None and path in first_index:
-                    similarity = self.pipeline.engine.similarity(query_embedding, embeddings_array[first_index[path]])
+                    similarity = self.engine.similarity(query_embedding, embeddings_array[first_index[path]])
                     result['similarity_score'] = float(similarity)
                 else:
                     # Not in the embedding index (shouldn't happen)
@@ -675,6 +662,91 @@ class SynthesisClient:
             logger.error(f"Hybrid search failed: {e}", exc_info=True)
             raise SynthesisError(f"Hybrid search failed: {e}")
 
+    def find_similar(
+        self,
+        query_text: str,
+        top_k: int = 10,
+        file_filter: Optional[List[str]] = None,
+        query_embedding: Optional[np.ndarray] = None,
+    ) -> List[Dict]:
+        """Semantic retrieval: the top_k notes most similar to query_text.
+
+        Args:
+            query_text: Text to search for
+            top_k: Number of distinct notes to return
+            file_filter: Optional list of relative paths to search
+            query_embedding: query_text already embedded (hybrid search
+                embeds it once for both of its uses)
+
+        Returns:
+            Result dicts: a copy of the best chunk's metadata per note, with
+            similarity_score and the frontmatter description (or None)
+        """
+        embeddings, metadata, _ = self.store.load_embeddings()
+        if embeddings is None:
+            logger.error("No embeddings found. Run temoa index first.")
+            return []
+
+        if query_embedding is None:
+            query_embedding = self.engine.embed_text(query_text)
+
+        # Score every entry; a file filter masks out the rest rather than
+        # copying the allowed rows out of the embedding matrix
+        all_scores = self.engine.similarities(query_embedding, embeddings)
+        if file_filter is not None:
+            allowed_paths = set(file_filter)
+            mask = np.fromiter((meta.get('relative_path') in allowed_paths for meta in metadata),
+                               dtype=bool, count=len(metadata))
+            if not mask.any():
+                logger.warning(f"File filter matched 0 files out of {len(metadata)} total")
+                return []
+            logger.info(f"File filter: searching {int(mask.sum())} of {len(metadata)} entries")
+        else:
+            mask = None
+
+        # Keep the best-scoring chunk per file so top_k counts distinct
+        # notes rather than chunks.
+        best_per_path: Dict[Any, Tuple[int, float]] = {}
+        for idx, sim in enumerate(all_scores):
+            if mask is not None and not mask[idx]:
+                continue
+            path = metadata[idx].get("relative_path", idx)
+            sim_f = float(sim)
+            prev = best_per_path.get(path)
+            if prev is None or sim_f > prev[1]:
+                best_per_path[path] = (idx, sim_f)
+
+        similar = sorted(best_per_path.values(), key=lambda x: x[1], reverse=True)[:top_k]
+
+        results = []
+        for idx, similarity in similar:
+            result = metadata[idx].copy()
+            result["similarity_score"] = float(similarity)
+            # The frontmatter description, from the index. Without one the
+            # description stays None: run_search fills it for the results it
+            # returns, and content reranking for the notes it reads anyway
+            fm_description = (result.get("frontmatter") or {}).get("description")
+            result["description"] = fm_description or None
+            results.append(result)
+
+        return results
+
+    def _index_stats(self) -> Dict[str, Any]:
+        """Statistics about the embedding store; empty when there is no index."""
+        stats = self.store.get_stats() or {}
+        if self.store.exists():
+            embeddings, metadata, _ = self.store.load_embeddings()
+            if embeddings is not None and metadata is not None:
+                stats.update({
+                    # Notes, not index entries: a chunked note has several
+                    # entries (num_embeddings counts those)
+                    "total_files": len({m["relative_path"] for m in metadata}),
+                    "avg_content_length": np.mean([m.get("content_length", 0) for m in metadata]),
+                    "total_tags": len(set(tag for m in metadata for tag in m.get("tags", []))),
+                    "directories": len(set(Path(m["relative_path"]).parent.as_posix() for m in metadata)),
+                })
+        return stats
+
     def get_stats(self) -> Dict[str, Any]:
         """
         Get statistics about indexed vault.
@@ -693,10 +765,10 @@ class SynthesisClient:
         """
         try:
             logger.info(f"Getting stats from storage_dir: {self.storage_dir}")
-            stats = self.pipeline.get_stats()
+            stats = self._index_stats()
 
             if not stats:
-                logger.warning(f"No stats returned from pipeline. Checking if files exist...")
+                logger.warning("No index stats. Checking if files exist...")
                 logger.warning(f"Storage directory: {self.storage_dir}")
                 logger.warning(f"Directory exists: {self.storage_dir.exists()}")
                 if self.storage_dir.exists():
@@ -733,7 +805,7 @@ class SynthesisClient:
             - vault_content is included so callers can reuse the read without a second scan
         """
         # Load existing index to get file tracking
-        _, _, index_info = self.pipeline.store.load_embeddings()
+        _, _, index_info = self.store.load_embeddings()
 
         if not index_info or "file_tracking" not in index_info:
             # No previous index or no tracking data, must do full rebuild
@@ -744,7 +816,7 @@ class SynthesisClient:
         logger.info(f"Loaded file_tracking with {len(file_tracking)} files")
 
         # Read current vault state
-        vault_content = self.pipeline.reader.read_vault(show_progress=show_progress)
+        vault_content = self.reader.read_vault(show_progress=show_progress)
         current_files = {c.relative_path: c for c in vault_content}
 
         new_files = []
@@ -806,16 +878,16 @@ class SynthesisClient:
         import numpy as np
 
         # Load existing embeddings
-        old_embeddings, old_metadata, index_info = self.pipeline.store.load_embeddings()
+        old_embeddings, old_metadata, index_info = self.store.load_embeddings()
 
         if old_embeddings is None or old_metadata is None:
             # No existing index, just save new ones
             logger.info("No existing embeddings, saving new embeddings directly")
             model_info = {
-                "model_name": self.pipeline.engine.model_name,
+                "model_name": self.engine.model_name,
                 "embedding_dim": new_embeddings.shape[1] if len(new_embeddings.shape) > 1 else 0
             }
-            self.pipeline.store.save_embeddings(new_embeddings, new_metadata, model_info)
+            self.store.save_embeddings(new_embeddings, new_metadata, model_info)
             return
 
         logger.info(f"Merging: {len(old_embeddings)} existing + {len(changes['new'])} new + {len(changes['modified'])} modified - {len(changes['deleted'])} deleted")
@@ -848,10 +920,10 @@ class SynthesisClient:
 
         # Save merged result (save_embeddings will rebuild file_tracking with correct positions)
         model_info = {
-            "model_name": self.pipeline.engine.model_name,
+            "model_name": self.engine.model_name,
             "embedding_dim": merged_embeddings.shape[1] if len(merged_embeddings.shape) > 1 else 0
         }
-        self.pipeline.store.save_embeddings(merged_embeddings, metadata_list, model_info)
+        self.store.save_embeddings(merged_embeddings, metadata_list, model_info)
 
     def reindex(
         self,
@@ -930,7 +1002,7 @@ class SynthesisClient:
 
                 # Read vault content
                 logger.info("Reading vault files...")
-                vault_content = self.pipeline.reader.read_vault(
+                vault_content = self.reader.read_vault(
                     enable_chunking=enable_chunking,
                     chunk_size=chunk_size,
                     chunk_overlap=chunk_overlap,
@@ -952,7 +1024,7 @@ class SynthesisClient:
                         print(f"Building BM25 keyword index...")
                     try:
                         bm25_content = (
-                            self.pipeline.reader.read_vault(enable_chunking=False, show_progress=False)
+                            self.reader.read_vault(enable_chunking=False, show_progress=False)
                             if enable_chunking
                             else vault_content
                         )
@@ -972,7 +1044,7 @@ class SynthesisClient:
                     print(f"Loading embedding model ({self.model_name}) and preparing {len(vault_content)} items...")
 
                 texts = [content.content for content in vault_content]
-                embeddings = self.pipeline.engine.embed_texts(texts, show_progress=show_progress)
+                embeddings = self.engine.embed_texts(texts, show_progress=show_progress)
 
                 metadata = []
                 for content in vault_content:
@@ -994,7 +1066,7 @@ class SynthesisClient:
                     metadata.append(meta)
 
                 model_info = {
-                    "model_name": self.pipeline.engine.model_name,
+                    "model_name": self.engine.model_name,
                     "embedding_dim": embeddings.shape[1] if len(embeddings.shape) > 1 else 0,
                     "vault_path": str(self.vault_path.resolve()),
                     "vault_name": self.vault_path.name,
@@ -1003,10 +1075,10 @@ class SynthesisClient:
                     "chunk_size": chunk_size if enable_chunking else None,
                     "chunk_overlap": chunk_overlap if enable_chunking else None,
                     "chunk_threshold": chunk_threshold if enable_chunking else None,
-                    "chunk_strategy": self.pipeline.reader.chunk_strategy if enable_chunking else None,
+                    "chunk_strategy": self.reader.chunk_strategy if enable_chunking else None,
                 }
 
-                self.pipeline.store.save_embeddings(embeddings, metadata, model_info)
+                self.store.save_embeddings(embeddings, metadata, model_info)
 
                 files_indexed = len(vault_content)
                 num_chunks = sum(1 for c in vault_content if c.is_chunk)
@@ -1066,7 +1138,7 @@ class SynthesisClient:
                 if enable_chunking:
                     expanded = []
                     for content in changed_files:
-                        expanded.extend(self.pipeline.reader.read_file_chunked(
+                        expanded.extend(self.reader.read_file_chunked(
                             self.vault_path / content.relative_path,
                             chunk_size=chunk_size,
                             chunk_overlap=chunk_overlap,
@@ -1079,7 +1151,7 @@ class SynthesisClient:
                     if show_progress:
                         print(f"Loading embedding model ({self.model_name}) and preparing {len(changed_files)} items...")
                     texts = [content.content for content in changed_files]
-                    embeddings = self.pipeline.engine.embed_texts(texts, show_progress=show_progress)
+                    embeddings = self.engine.embed_texts(texts, show_progress=show_progress)
 
                     metadata = []
                     for content in changed_files:
