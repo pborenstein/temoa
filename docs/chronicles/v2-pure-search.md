@@ -700,3 +700,20 @@ make the history navigable and give users a way to run back to the UI version.
 
 **Files**: `reranker.py`, `cli.py`, `evaluation.py`, `server.py`, `search_core.py`, see commits
 
+## Entry 131: Heading Chunks Go Live (2026-12-07)
+
+**What**: Long notes are now chunked at headings, with title and heading on later chunks. Built as an option, tested on a separate index, then made live for amoxtli.
+
+**Why**: Review Priority 3 item 10. The reranker comparison (Entry 130) showed the misses come from what the reranker reads, not which model reads it.
+
+**How**:
+- `index.chunk_strategy: headings`; raw-body offsets for the reranker; whole words at window edges (2770693)
+- Test index via `TEMOA_CONFIG_PATH` with its own `index_path`: 37-minute build, 33,322 entries
+- First eval at noise; the losers were ungraded new results. Pooled the top 10 of both indexes for the 54 judged searches, Claude graded the 246 ungraded notes blind to the index (52 relevant), recorded with `judge_batch.py record`
+- After grading: hybrid recall@10 0.765 to 0.812, floods 2 to 0; semantic right-first 45 to 47
+- Installed by copying the test embeddings into `.temoa/all-mpnet-base-v2/`, `temoa reindex` to catch up (18 notes, 86 entries); live eval matched the test
+
+**Decisions**: DEC-121
+
+**Files**: `engine/chunking.py`, `engine/vault_reader.py`, `config.py`, `cli.py`, `server.py`, `synthesis.py`, `~/.config/temoa/config.json`
+

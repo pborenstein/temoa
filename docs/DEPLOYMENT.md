@@ -34,7 +34,7 @@ Temoa reads the first config it finds: `$TEMOA_CONFIG_PATH`, `~/.config/temoa/co
   "default_model": "all-mpnet-base-v2",
   "server": {"host": "0.0.0.0", "port": 8080},
   "search": {"default_limit": 10, "hybrid_enabled": true, "rerank_text": "content"},
-  "index": {"enable_chunking": true}
+  "index": {"enable_chunking": true, "chunk_strategy": "headings"}
 }
 ```
 
@@ -58,6 +58,7 @@ Temoa reads the first config it finds: `$TEMOA_CONFIG_PATH`, `~/.config/temoa/co
 | `search.rerank_text_chars` | 1000 | Characters of note text for `rerank_text: content` |
 | `search.rerank_model` | `cross-encoder/ms-marco-MiniLM-L-6-v2` | Cross-encoder for reranking (Hugging Face name); compare candidates with `temoa eval --rerank-model` first |
 | `index.enable_chunking` | `false` | Chunk long notes in `temoa index`, `temoa reindex` and `POST /reindex`; flags override |
+| `index.chunk_strategy` | `window` | `headings` cuts long notes at headings and labels later chunks with title and heading (DEC-121); changing it needs a full `temoa index` |
 | `search.candidate_pool` | 0 | Minimum candidates retrieved for filtering and reranking; the pool is the larger of this and 3 × `--limit` |
 | `search.time_decay` | `{enabled: true, half_life_days: 90, max_boost: 0.2}` | Recency boost |
 | `rate_limits.search_per_hour` | 1000 | Per client address |

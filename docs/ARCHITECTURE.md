@@ -194,7 +194,7 @@ A second table, `judgments`, records what each search was worth (`temoa judge`):
 
 ## Chunking
 
-With `--enable-chunking`, files of 4,000 characters or more are split into 2,000-character chunks overlapping by 400. Without it, text past the model's 512-token window (about 2,500 characters) is not embedded. At search time only the best-scoring chunk of each file is kept.
+With `--enable-chunking`, files of 4,000 characters or more are split into chunks of about 2,000 characters: at headings with `index.chunk_strategy: headings` (DEC-121), otherwise in windows overlapping by 400. Without it, text past the model's 512-token window (about 2,500 characters) is not embedded. At search time only the best-scoring chunk of each file is kept.
 
 ## Security
 

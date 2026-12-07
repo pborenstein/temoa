@@ -159,7 +159,14 @@ Opt-in at index time: `--enable-chunking`, or `index.enable_chunking: true` in t
 | `--chunk-size` | 2000 | Characters per chunk |
 | `--chunk-overlap` | 400 | Characters shared by neighboring chunks |
 
-A trailing piece shorter than half a chunk (1,000 characters by default) is merged into the chunk before it. A 5,000-character note becomes chunks at 0-2000, 1600-3600 and 3200-5000.
+`index.chunk_strategy` picks how long notes are cut (DEC-121):
+
+| Strategy | Cuts | Chunk text | `chunk_start` |
+|:---------|:-----|:-----------|:--------------|
+| `headings` (amoxtli since 2026-12-07) | At markdown headings, outside fenced code. Neighbouring sections merge up to `--chunk-size`; a longer section is windowed with `--chunk-overlap` on word boundaries | First chunk: description + text. Later chunks: `Title > Heading > Subheading. ` + text | Offset in the raw body, so the reranker reads from where the chunk starts |
+| `window` (default) | Fixed 2,000-character windows over the cleaned text | Description + cleaned body, sliced | Offset in the cleaned text, applied to the raw body (review A3, DEC-111) |
+
+With `window`, a trailing piece shorter than half a chunk (1,000 characters by default) is merged into the chunk before it: a 5,000-character note becomes chunks at 0-2000, 1600-3600 and 3200-5000. Changing the strategy needs a full `temoa index` (37 minutes for amoxtli); `reindex` chunks changed notes with whatever the config says, so set it before both.
 
 ## Reading scores and the log
 

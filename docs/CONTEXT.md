@@ -1,8 +1,8 @@
 ---
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
-updated: 2026-12-06
-last_commit: 5772f71
+updated: 2026-12-07
+last_commit: 2770693
 branch: main
 ---
 
@@ -10,13 +10,12 @@ branch: main
 
 ## Current Focus
 
-Review Priority 3, models and chunking. Rerankers are done (DEC-120, Entry 130): the reranker is configurable and the current
-one, ms-marco-MiniLM-L-6-v2, stays; L-12, mxbai-xsmall and bge-base were no better and 2-4x slower. Main is 7+ commits ahead of origin, not pushed.
+Review Priority 3, models and chunking. Heading chunks are live for amoxtli (DEC-121, Entry 131): hybrid recall@10 0.765 to
+0.812, floods 2 to 0. Rerankers stayed as they were (DEC-120).
 
 ## Active Tasks
 
-- [ ] Chunks cut at headings, carrying the note title and heading (test index, eval)
-- [ ] Newer embedder vs all-mpnet-base-v2 (test index, eval; extensible `ModelRegistry`)
+- [ ] Newer embedder vs all-mpnet-base-v2 (test index, pooled grading, eval; extensible `ModelRegistry`)
 - [ ] Storage and structure (review Priority 3 item 11)
 
 ## Blockers
@@ -25,13 +24,14 @@ None.
 
 ## Context
 
-- Eval on 54 judged searches, hybrid: right note first 42 of 53, recall@10 0.815, 0 floods, 0.71 s median. ±1-2 searches is noise
-- The judged set leans toward the current pipeline: notes it never showed are ungraded. Weigh small gains for a new model with that in mind
-- Test index without touching the live one: `TEMOA_CONFIG_PATH` at a config with another `index_path`, `TEMOA_SEARCH_LOG` at the real log (docs/CLI.md)
-- The Bash tool runs zsh: a `$VAR` holding several options stays one argument. Script multi-option eval runs in bash with arrays
-- The `:45` cron reindexes amoxtli from the working tree: test before `:45`. After any `.py` change: `launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`
+- Eval on 54 judged searches, hybrid: right note first 46 of 54, recall@10 0.812, 0 floods, 0.70 s median. ±1-2 searches is noise
+- A new setup surfaces ungraded notes that count as misses. Method that worked: test index, pool both top 10s, grade the ungraded notes blind (`judge_batch.py record` format), then compare
+- Test index: `TEMOA_CONFIG_PATH` at a config with its own `index_path` and `TEMOA_SEARCH_LOG` at the live log. Full amoxtli build: 37 minutes
+- Rollback of DEC-121: drop `index.chunk_strategy` from `~/.config/temoa/config.json`, run `temoa index`
+- The Bash tool runs zsh: script multi-option runs in bash with arrays
+- The `:45` cron reindexes amoxtli: test before `:45`. After any `.py` change: `launchctl kickstart -k gui/$(id -u)/dev.pborenstein.temoa`
 - Probe searches: `TEMOA_CALLER=probe`. Don't ask Philip to grade results; report in plain words
 
 ## Next Session
 
-Heading chunks on a test index, then eval against the live index.
+A newer embedding model against all-mpnet-base-v2, with the same test-index and pooled-grading method.

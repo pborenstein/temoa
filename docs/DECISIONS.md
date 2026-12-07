@@ -910,3 +910,27 @@ Strip temoa to a pure search engine:
 
 **See Also**: DEC-107 (content reranking), Entry 129 (reranker on CPU)
 
+## DEC-121: Heading Chunks for amoxtli (2026-12-07)
+
+**Status**: Accepted (Philip, 2026-12-07). Live since 2026-12-07 00:23
+
+**Context**:
+- Review Priority 3 item 10: chunks cut at headings that carry their title and heading. DEC-111 had left "titles on continuation chunks" untested
+- Window chunks ignored structure: cleaning removed headings and line breaks before chunking, so a chunk could start mid-section with no sign of its note, and `chunk_start` pointed into cleaned text (review A3)
+
+**Decision**:
+1. `index.chunk_strategy: headings` (2770693): split the raw body at headings outside fenced code; merge small sections up to `chunk_size`; window long sections on word boundaries; the first chunk keeps the description, later chunks start `Title > Heading`; `chunk_start` is a raw-body offset
+2. amoxtli uses it. The default stays `window`
+3. Installed by copying the test index's embedding files (built 2026-12-06 22:27) and running `temoa reindex` to catch up; the previous embeddings are in the session scratchpad, rollback is the config line plus `temoa index`
+
+**Alternatives**: keep window chunks. First eval (judged set as it was): hybrid 8 better / 11 worse, at noise, with losses on searches whose new results were ungraded (for "zeitgeist", five graded snapshots replaced by five ungraded ones). Claude then graded the 246 ungraded notes from both indexes' top 10, blind to which index returned them (52 relevant)
+
+**Consequences** (54 judged searches, philip + claude, after the pooled grading):
+- Hybrid: right note first 46 of 54 both; recall@10 0.765 to 0.812; floods 2 to 0; 16 searches better, 12 worse
+- Semantic: right note first 45 to 47; recall@10 0.697 to 0.721; floods 4 to 2; first-relevant rank 4 better, 0 worse
+- Search time unchanged (0.70 s hybrid median). Rebuild 37 minutes, 33,322 entries (window: 32,666)
+- Chunk cutting and the aligned reranker slice changed together and were not measured apart; DEC-111 saw the aligned slice alone cost 4 of 154 notes
+- The grader was Claude, as for the earlier pooled reviews (Entry 122)
+
+**See Also**: DEC-111, DEC-120, ARCHITECTURAL-REVIEW-2026-12.md item 10
+
