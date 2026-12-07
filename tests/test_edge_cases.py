@@ -276,28 +276,8 @@ class TestTagMatchingEdgeCases:
         results = index.search("test", limit=10)
         assert isinstance(results, list)
 
-    def test_default_search_applies_no_post_hoc_tag_boost(self, tmp_path):
-        """By default tag_boost is off (1.0); tags rely on 2x indexing in BM25."""
-        from temoa.bm25_index import BM25Index
-
-        docs = [
-            {"relative_path": "a.md", "title": "A", "content": "josiah temple scroll", "tags": ["law"]},
-            {"relative_path": "b.md", "title": "B", "content": "josiah temple scroll", "tags": ["notes"]},
-            {"relative_path": "c.md", "title": "C", "content": "unrelated gardening text", "tags": []},
-            {"relative_path": "d.md", "title": "D", "content": "unrelated cooking text", "tags": []},
-            {"relative_path": "e.md", "title": "E", "content": "unrelated astronomy text", "tags": []},
-        ]
-
-        index = BM25Index(storage_dir=tmp_path)
-        index.build(docs)
-
-        results = index.search("josiah law", limit=10)
-        by_path = {r["relative_path"]: r for r in results}
-        assert "tags_matched" not in by_path["a.md"]
-        assert by_path["a.md"]["bm25_score"] == pytest.approx(by_path["a.md"]["bm25_base_score"])
-
-    def test_exact_tag_match_boosts_score(self, tmp_path):
-        """Exact token-to-tag match (case-insensitive) applies tag_boost."""
+    def test_tag_matches_without_a_boost_option(self, tmp_path):
+        """Tags are indexed twice, so a tag-only match is found; there is no post-hoc boost."""
         from temoa.bm25_index import BM25Index
 
         docs = [
@@ -305,45 +285,14 @@ class TestTagMatchingEdgeCases:
             {"relative_path": "b.md", "title": "B", "content": "josiah temple scroll", "tags": ["notes"]},
             {"relative_path": "c.md", "title": "C", "content": "unrelated gardening text", "tags": []},
             {"relative_path": "d.md", "title": "D", "content": "unrelated cooking text", "tags": []},
-            {"relative_path": "e.md", "title": "E", "content": "unrelated astronomy text", "tags": []},
         ]
-
         index = BM25Index(storage_dir=tmp_path)
         index.build(docs)
 
-        results = index.search("josiah deuteronomy", limit=10, tag_boost=5.0)
-        by_path = {r["relative_path"]: r for r in results}
-        assert by_path["a.md"]["tags_matched"] == ["deuteronomy"]
-        assert by_path["a.md"]["bm25_score"] == pytest.approx(by_path["a.md"]["bm25_base_score"] * 5.0)
-        assert "tags_matched" not in by_path["b.md"]
-        assert by_path["b.md"]["bm25_score"] == pytest.approx(by_path["b.md"]["bm25_base_score"])
-
-    def test_substring_does_not_trigger_tag_boost(self, tmp_path):
-        """Substrings in either direction must not trigger tag boost."""
-        from temoa.bm25_index import BM25Index
-
-        docs = [
-            {
-                "relative_path": "timeline.md",
-                "title": "Timeline",
-                "content": "josiah temple in the parthian empire 1944",
-                "tags": ["data-modeling", "project-tracking", "judaism", "art", "1"],
-            },
-            {"relative_path": "c.md", "title": "C", "content": "unrelated gardening text", "tags": []},
-            {"relative_path": "d.md", "title": "D", "content": "unrelated cooking text", "tags": []},
-            {"relative_path": "e.md", "title": "E", "content": "unrelated astronomy text", "tags": []},
-        ]
-
-        index = BM25Index(storage_dir=tmp_path)
-        index.build(docs)
-
-        # Query token inside tag ("in" in "data-modeling"/"project-tracking", "ai" in "judaism")
-        # and tag inside query token ("art" in "parthian", "1" in "1944")
-        results = index.search("josiah in parthian 1944 ai", limit=10, tag_boost=5.0)
-        by_path = {r["relative_path"]: r for r in results}
-        assert "timeline.md" in by_path
-        assert "tags_matched" not in by_path["timeline.md"]
-        assert by_path["timeline.md"]["bm25_score"] == pytest.approx(by_path["timeline.md"]["bm25_base_score"])
+        results = index.search("deuteronomy", limit=10)
+        assert [r["relative_path"] for r in results] == ["a.md"]
+        assert results[0]["tags"] == ["Deuteronomy"]
+        assert "tags_matched" not in results[0]
 
 
 class TestBM25CorpusEdgeCases:

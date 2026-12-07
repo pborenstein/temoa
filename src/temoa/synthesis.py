@@ -460,10 +460,6 @@ class SynthesisClient:
             limit = 10
 
         try:
-            # Load BM25 index if needed
-            if self.bm25_index.bm25 is None:
-                self.bm25_index.load()
-
             bm25_results = self.bm25_index.search(query, limit=limit, file_filter=file_filter)
 
             # Enhance with Obsidian URIs
@@ -555,10 +551,6 @@ class SynthesisClient:
 
             # Keyword (BM25) search
             if self.bm25_index.exists():
-                # Load BM25 index if needed
-                if self.bm25_index.bm25 is None:
-                    self.bm25_index.load()
-
                 bm25_results = self.bm25_index.search(query, limit=fetch_limit, file_filter=file_filter)
                 logger.debug(f"BM25 search found {len(bm25_results)} results")
 
@@ -804,6 +796,18 @@ class SynthesisClient:
             logger.error(f"Failed to get stats: {e}", exc_info=True)
             raise SynthesisError(f"Failed to get stats: {e}")
 
+    def _ensure_bm25(self, vault_content, show_progress: bool = False) -> None:
+        """Build the keyword index from whole-file content if it doesn't exist
+        (first run after the move from rank_bm25 to FTS5, or a deleted file)."""
+        if self.bm25_index is None or self.bm25_index.exists():
+            return
+        if show_progress:
+            print("Building BM25 keyword index...")
+        try:
+            self.bm25_index.build(_to_bm25_documents(vault_content))
+        except Exception as e:
+            logger.warning(f"BM25 indexing failed: {e}")
+
     def _find_changed_files(self, show_progress: bool = True) -> Optional[Dict[str, List]]:
         """
         Find new, modified, and deleted files by comparing current vault state
@@ -1000,6 +1004,7 @@ class SynthesisClient:
                 elif not changes["new"] and not changes["modified"] and not changes["deleted"]:
                     # No changes detected
                     logger.info("No changes detected, index is up to date")
+                    self._ensure_bm25(changes["vault_content"], show_progress)
                     return {
                         "status": "success",
                         "files_indexed": 0,
@@ -1112,22 +1117,16 @@ class SynthesisClient:
                 if enable_chunking:
                     logger.info(f"Chunking enabled: size={chunk_size}, overlap={chunk_overlap}, threshold={chunk_threshold}")
 
-                # Rebuild BM25 index (always full rebuild - it's fast)
-                # Reuse vault_content from _find_changed_files to avoid a second full vault scan.
-                # Note: chunking is not applied here since _find_changed_files reads without chunking;
-                # BM25 uses whole-file content regardless.
-                vault_content = changes["vault_content"]
-
+                # Keyword index: replace the changed notes, drop the deleted
+                # ones. _find_changed_files read whole files, one BM25
+                # document each, whatever the semantic chunking
                 if self.bm25_index is not None:
-                    logger.info("Rebuilding BM25 keyword index...")
-                    if show_progress:
-                        print(f"Rebuilding BM25 keyword index...")
                     try:
-                        documents = _to_bm25_documents(vault_content)
-                        self.bm25_index.build(documents)
-                        logger.info(f"✓ BM25 index rebuilt: {len(documents)} documents")
-                        if show_progress:
-                            print(f"✓ BM25 index rebuilt")
+                        if self.bm25_index.exists():
+                            self.bm25_index.update(_to_bm25_documents(changes["modified"] + changes["new"]),
+                                                   changes["deleted"])
+                        else:
+                            self._ensure_bm25(changes["vault_content"], show_progress)
                     except Exception as e:
                         logger.warning(f"BM25 indexing failed: {e}")
 

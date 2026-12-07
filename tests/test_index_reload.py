@@ -1,11 +1,11 @@
 """A long-lived process picks up a reindex done by another process (DEC-105).
 
-BM25Index keeps its index in memory and reloads when its files change. Since
-2026-12-04 EmbeddingStore does the same for embeddings.npy and metadata.json:
-the index is read once and served from memory until its files change.
+BM25Index reads SQLite on each search: incremental updates are seen at once,
+and a full rebuild (a new file renamed into place) makes each thread reopen.
+EmbeddingStore reads embeddings.npy and metadata.json once and serves them
+from memory until its files change.
 """
 import json
-import pickle
 
 import pytest
 from click.testing import CliRunner
@@ -43,39 +43,60 @@ def test_reloads_after_another_process_reindexes(tmp_path):
     assert found(server_side, "quince") == ["quince.md"]
 
 
-def test_no_reload_when_unchanged(tmp_path, monkeypatch):
-    build(tmp_path, docs("apple", "pear"))
-    index = BM25Index(tmp_path)
-    assert index.load()
-    monkeypatch.setattr(index, "load", lambda: pytest.fail("reloaded an unchanged index"))
-    assert not index.reload_if_changed()
-    assert found(index, "apple") == ["apple.md"]
-
-
-def test_own_save_does_not_trigger_reload(tmp_path, monkeypatch):
-    index = build(tmp_path, docs("apple", "pear"))
-    monkeypatch.setattr(index, "load", lambda: pytest.fail("reloaded its own save"))
-    assert not index.reload_if_changed()
-
-
-def test_mismatched_files_keep_current_index(tmp_path):
+def test_unchanged_index_keeps_its_connection(tmp_path):
     build(tmp_path, docs("apple", "pear"))
     index = BM25Index(tmp_path)
     assert found(index, "apple") == ["apple.md"]
+    conn = index._local.conn
+    assert found(index, "pear") == ["pear.md"]
+    assert index._local.conn is conn
 
-    # simulate a reindex caught between its two writes: new index, old metadata
-    newer = BM25Index(tmp_path / "newer")
-    newer.build(docs("apple", "pear", "quince"))
-    (tmp_path / "bm25_index.pkl").write_bytes((tmp_path / "newer" / "bm25_index.pkl").read_bytes())
 
-    assert not index.reload_if_changed()
+def test_incremental_update_seen_by_another_reader(tmp_path):
+    build(tmp_path, docs("apple", "pear"))
+    server_side = BM25Index(tmp_path)
+    assert found(server_side, "apple") == ["apple.md"]
+
+    cron = BM25Index(tmp_path)
+    cron.update([{"relative_path": "quince.md", "title": "quince", "content": "note about quince"},
+                 {"relative_path": "pear.md", "title": "pear", "content": "now about plums"}],
+                deleted_paths=["apple.md"])
+
+    assert found(server_side, "quince") == ["quince.md"]
+    assert found(server_side, "apple") == []
+    assert found(server_side, "plums") == ["pear.md"]
+    assert server_side.document_paths().count("pear.md") == 1
+
+
+def test_failed_build_keeps_current_index(tmp_path, monkeypatch):
+    build(tmp_path, docs("apple", "pear"))
+    index = BM25Index(tmp_path)
     assert found(index, "apple") == ["apple.md"]
-    assert len(index.documents) == 2 + len(FILLER)
+
+    def broken(conn, doc):
+        raise RuntimeError("disk full")
+    failing = BM25Index(tmp_path)
+    monkeypatch.setattr(failing, "_insert", broken)
+    with pytest.raises(RuntimeError):
+        failing.build(docs("apple", "pear", "quince"))
+
+    assert found(index, "apple") == ["apple.md"]
+    assert found(index, "quince") == []
 
 
-def test_save_leaves_no_temp_files(tmp_path):
+def test_build_leaves_one_file_and_removes_the_old_pickles(tmp_path):
+    (tmp_path / "bm25_index.pkl").write_bytes(b"old")
+    (tmp_path / "bm25_metadata.pkl").write_bytes(b"old")
     build(tmp_path, docs("apple"))
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["bm25_index.pkl", "bm25_metadata.pkl"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["keyword_index.db"]
+
+
+def test_search_without_an_index_returns_nothing(tmp_path):
+    index = BM25Index(tmp_path)
+    assert not index.exists()
+    assert index.search("apple") == []
+    with pytest.raises(FileNotFoundError):
+        index.update([], deleted_paths=["apple.md"])
 
 
 # --------------------------------------------------------------------------- #

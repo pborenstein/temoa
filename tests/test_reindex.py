@@ -120,9 +120,8 @@ def test_bm25_uses_whole_files_in_both_full_and_incremental_index(chunked_vault)
 
     # Full index must still build whole-file BM25: 6 files = 6 BM25 documents
     bm25 = BM25Index(storage)
-    assert bm25.load()
-    assert len(bm25.documents) == 6
-    assert sorted(d["relative_path"] for d in bm25.documents) == [
+    assert bm25.exists()
+    assert bm25.document_paths() == [
         "long.md", "short0.md", "short1.md", "short2.md", "short3.md", "short4.md"
     ]
 
@@ -132,9 +131,7 @@ def test_bm25_uses_whole_files_in_both_full_and_incremental_index(chunked_vault)
     reindex()
 
     bm25_after = BM25Index(storage)
-    assert bm25_after.load()
-    assert len(bm25_after.documents) == 6
-    assert sorted(d["relative_path"] for d in bm25_after.documents) == [
+    assert bm25_after.document_paths() == [
         "long.md", "short0.md", "short1.md", "short2.md", "short3.md", "short4.md"
     ]
 
@@ -295,3 +292,16 @@ def test_save_records_vault_path(tmp_path):
     index = _json.loads((storage / "index.json").read_text())
     assert index["vault_path"] == str(vault.resolve())
     assert index["vault_name"] == "vault"
+
+
+def test_reindex_builds_a_missing_keyword_index(chunked_vault):
+    """After the move to FTS5 (or a deleted index file) a reindex with no note changes builds it."""
+    from temoa.bm25_index import BM25Index
+
+    vault, storage = chunked_vault
+    (storage / "keyword_index.db").unlink()
+    (storage / "bm25_index.pkl").write_bytes(b"old rank_bm25 pickle")
+    reindex()
+    bm25 = BM25Index(storage)
+    assert bm25.document_paths() == ["long.md", "short0.md", "short1.md", "short2.md", "short3.md", "short4.md"]
+    assert not (storage / "bm25_index.pkl").exists()
