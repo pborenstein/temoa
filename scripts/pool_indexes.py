@@ -88,4 +88,6 @@ def batch(outs):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) < 3 or sys.argv[1] not in ("run", "batch"):
+        sys.exit(__doc__)
     {"run": lambda: run(sys.argv[2]), "batch": lambda: batch(sys.argv[2:])}[sys.argv[1]]()
