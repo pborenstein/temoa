@@ -44,7 +44,8 @@ class EmbeddingPipeline:
         
         spec = ModelRegistry.get_model(model_name)
         self.engine = EmbeddingEngine(model_name, query_prompt=spec.query_prompt,
-                                      document_prompt=spec.document_prompt)
+                                      document_prompt=spec.document_prompt,
+                                      max_tokens=spec.max_tokens)
         self.reader = VaultReader(vault_root)
         self.store = EmbeddingStore(actual_storage_dir, vault_path=vault_root)
         

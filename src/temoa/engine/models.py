@@ -22,6 +22,9 @@ class ModelSpec:
     # trained with instructions (bge, arctic). Empty for the all-* models.
     query_prompt: str = ""
     document_prompt: str = ""
+    # Cap on tokens read per text, for long-context models whose full length
+    # runs out of memory when indexing. None keeps the model's own limit.
+    max_tokens: Optional[int] = None
 
 
 class ModelRegistry:
@@ -105,6 +108,7 @@ class ModelRegistry:
             speed="medium",
             quality="better",
             max_sequence_length=8192,
+            max_tokens=1024,
         ),
     }
     

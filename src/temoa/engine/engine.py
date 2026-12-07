@@ -11,22 +11,33 @@ from tqdm import tqdm
 
 logger = logging.getLogger(__name__)
 
+ENCODE_SLICE = 1024  # texts per encode() call when indexing
+
+
+def _empty_device_cache() -> None:
+    import torch
+    if torch.backends.mps.is_available():
+        torch.mps.empty_cache()
+
 
 class EmbeddingEngine:
     """Core engine for generating semantic embeddings of vault content."""
     
     def __init__(self, model_name: str = "all-MiniLM-L6-v2",
-                 query_prompt: str = "", document_prompt: str = ""):
+                 query_prompt: str = "", document_prompt: str = "",
+                 max_tokens: Optional[int] = None):
         """Initialize with a sentence transformer model.
 
         Args:
             model_name: HuggingFace model name. Default is lightweight and fast.
             query_prompt: Prefix for search queries (embed_text)
             document_prompt: Prefix for indexed text (embed_texts)
+            max_tokens: Cap on the model's sequence length; None keeps the model's own
         """
         self.model_name = model_name
         self.query_prompt = query_prompt
         self.document_prompt = document_prompt
+        self.max_tokens = max_tokens
         self._model = None
         self._load_lock = threading.Lock()
         logger.info(f"EmbeddingEngine initialized with model: {model_name}")
@@ -50,6 +61,8 @@ class EmbeddingEngine:
                 logger.info(f"Model not in cache, downloading: {self.model_name}")
                 self._model = SentenceTransformer(self.model_name)
                 print(f"\n✓ Model '{self.model_name}' downloaded and cached\n")
+            if self.max_tokens and self._model.max_seq_length > self.max_tokens:
+                self._model.max_seq_length = self.max_tokens
         return self._model
     
     def embed_text(self, text: str) -> np.ndarray:
@@ -68,8 +81,18 @@ class EmbeddingEngine:
         """
         logger.info(f"Generating embeddings for {len(texts)} texts")
         
-        return self.model.encode(texts, show_progress_bar=show_progress,
-                                 prompt=self.document_prompt or None)
+        if len(texts) <= ENCODE_SLICE:
+            return self.model.encode(texts, show_progress_bar=show_progress,
+                                     prompt=self.document_prompt or None)
+        # A full vault in one encode() call ran MPS out of memory (cache
+        # grows across batches); encode in slices and empty the cache between
+        parts = []
+        starts = range(0, len(texts), ENCODE_SLICE)
+        for start in tqdm(starts, desc="Embedding", unit="slice", disable=not show_progress):
+            parts.append(self.model.encode(texts[start:start + ENCODE_SLICE],
+                                           prompt=self.document_prompt or None))
+            _empty_device_cache()
+        return np.concatenate(parts)
     
     def similarity(self, embedding1: np.ndarray, embedding2: np.ndarray) -> float:
         """Calculate cosine similarity between two embeddings."""
