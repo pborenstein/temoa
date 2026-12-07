@@ -2,7 +2,7 @@
 phase: "Search Quality Experimentation"
 phase_name: "Pure Search Engine"
 updated: 2026-12-07
-last_commit: c5ff992
+last_commit: b5543cc
 branch: main
 ---
 
@@ -17,7 +17,9 @@ Review Priority 3, models and chunking. Heading chunks are live for amoxtli (DEC
 
 - [ ] Newer embedder vs all-mpnet-base-v2
   - [x] Query/document prompts per model; arctic-m-v1.5, bge-base-v1.5, granite-r2 registered (c5ff992)
-  - [ ] Test indexes for arctic and granite (building: scratchpad `emb/build.sh`, heading chunks)
+  - [x] MPS fix: pad batches to multiples of 64 tokens (f4adc30); driver memory grew per padded shape and arctic builds failed
+  - [x] Arctic test index (45 min, 33,336 entries). Before grading: hybrid recall 0.711 vs live 0.780
+  - [ ] Granite test index at 512 tokens (1024 ran 26 s/batch); building, ~80 min
   - [ ] Pool top 10s of the 54 judged searches, grade ungraded notes blind, eval, decide
 - [ ] Storage and structure (review Priority 3 item 11)
 
