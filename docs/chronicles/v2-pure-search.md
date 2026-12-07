@@ -893,3 +893,18 @@ make the history navigable and give users a way to run back to the UI version.
 **Decisions**: DEC-127
 
 **Files**: `excerpts.py`, `search_core.py`, `cli.py`, `tests/test_excerpts.py`, `tests/test_cli.py`, `docs/CLI.md`
+
+## Entry 142: Judged Set Grown to 73 Searches (2026-12-07)
+
+**What**: 20 more real searches graded blind by Claude with `scripts/judge_batch.py`: 282 pooled notes, 129 relevant. The eval now runs on 73 searches with a relevant note (74 judged).
+
+**Why**: Every eval number rested on 54 searches, and 244 real searches from the last two weeks had no judgment. The backlog items (reranker blending, score calibration) need a larger set to show whether they matter.
+
+**How**:
+- `prepare --searches 20` picked the 20 newest eligible searches (Q682-Q1037): resonance and zeitgeist themes, Medicare, pre-Code film, research fraud, Rachel Dolezal, the Sabbateans, TOLTECAYOTL
+- Graded batch by batch, query wording taken literally ("Westenberg two kinds of bosses": her second-brain notes are N, so that search has no relevant note and counts as hybrid's one flood). Reasons in `.temoa/claude-judgments.jsonl`
+- Eval, hybrid then semantic: recall@10 0.729 / 0.662, MRR 0.913 / 0.920, floods 1 / 3 of 74, right note first in hybrid 61 of 73. On the new searches alone (judge claude): 0.756 / 0.679. Hybrid stays ahead. Compare only with numbers from here on
+
+**Decisions**: none
+
+**Files**: none in the repo (judgments are in the search log)
